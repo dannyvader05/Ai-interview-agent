@@ -34,4 +34,5 @@ class Interview(Base):
     duration = Column(Integer)
     language = Column(String, nullable=False)
     difficulty = Column(String, nullable=False)
+    topics = Column(ARRAY(String), nullable=True, default=list)
     status = Column(String, default="in_progress")
