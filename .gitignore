@@ -1,6 +1,17 @@
+# Python
 venv/
+.venv/
 __pycache__/
-node_modules/
-.env
 *.pyc
+
+# Secrets
+.env
+
+# Node / build
+node_modules/
 dist/
+
+# OS / editor / local tooling
+.DS_Store
+.claude/settings.local.json
+claude.md
