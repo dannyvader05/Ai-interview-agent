@@ -116,8 +116,8 @@ App available at `http://localhost:5173`.
 |---|---|---|
 | 0 — Environment Setup | ✅ Done | Repo structure, Docker Postgres, Vite + Tailwind frontend |
 | 1 — Foundation | ✅ Done | DB schema, seed data, FastAPI routes, React interview setup flow |
-| 2 — Agentic Core | 🔨 In progress | LangGraph: Interview Manager, Question Generator, Interviewer Agent |
-| 3 — Code Editor + Execution | ⏳ Planned | Monaco editor, sandboxed code execution, test evaluation |
+| 2 — Agentic Core | ✅ Done | LangGraph: Interview Manager, Question Generator, Interviewer Agent |
+| 3 — Code Editor + Execution | 🔨 In progress | Monaco editor, sandboxed code execution, test evaluation |
 | 4 — Adaptive Difficulty | ⏳ Planned | Hint agent, performance scoring, difficulty adjustment |
 | 5 — RAG + Memory | ⏳ Planned | Vector DB of interview concepts, long-term candidate memory |
 | 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
