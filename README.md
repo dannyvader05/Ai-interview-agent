@@ -25,7 +25,7 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 
 | Layer | Tech |
 |---|---|
-| Frontend | React (Vite), Tailwind CSS — no TypeScript |
+| Frontend | React (Vite), Tailwind CSS |
 | Backend | FastAPI |
 | Agent orchestration | LangGraph, LangChain |
 | LLM | Google Gemini (`gemini-3.6-flash`) via `langchain-google-genai` |
