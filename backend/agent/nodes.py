@@ -1,7 +1,10 @@
 from typing import Literal
+
+from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
-from langchain_core.messages import SystemMessage
+
 from .state import InterviewState
+from .submission_report import as_message, compact
 
 STAGE_ORDER = ["intro", "problem", "discussion", "coding", "follow_up", "wrap_up", "end"]
 
@@ -37,7 +40,7 @@ Rules for advancing:
 - intro → problem: candidate has introduced themselves (1-2 exchanges done)
 - problem → discussion: interviewer has presented the problem and candidate has responded with an initial approach
 - discussion → coding: candidate has discussed approach, edge cases, and complexity clearly
-- coding → follow_up: main coding discussion is complete
+- coding → follow_up: the candidate's code has been accepted by the test runner, or coding is clearly finished
 - follow_up → wrap_up: follow-up questions are exhausted or time is nearly up
 - wrap_up → end: wrap-up message has been sent
 - NEVER skip a stage. NEVER go backwards.
@@ -53,34 +56,21 @@ Look at the conversation and return the correct stage."""
 
 def make_question_generator(db_session_factory):
     """
-    Picks a problem from the DB deterministically — no LLM.
-    Filters by difficulty and topic overlap, excludes already-asked problems.
+    Picks a problem from the DB deterministically (no LLM) via the problem bank,
+    and records it in interview_questions.
     """
     def question_generator(state: InterviewState) -> dict:
-        from models import Problem  # local import avoids circular deps at module load
+        import problem_bank  # local import avoids circular deps at module load
 
         db = db_session_factory()
         try:
-            query = db.query(Problem).filter(Problem.difficulty == state["difficulty"])
-
-            if state["topics"]:
-                query = query.filter(Problem.topics.overlap(state["topics"]))
-
-            if state["asked_problem_ids"]:
-                query = query.filter(Problem.id.notin_(state["asked_problem_ids"]))
-
-            problem = query.first()
-
-            # Fallback: ignore topic filter if nothing matched
-            if problem is None:
-                query = db.query(Problem).filter(Problem.difficulty == state["difficulty"])
-                if state["asked_problem_ids"]:
-                    query = query.filter(Problem.id.notin_(state["asked_problem_ids"]))
-                problem = query.first()
-
+            problem = problem_bank.pick_problem(
+                db, state["difficulty"], state["topics"], state["asked_problem_ids"]
+            )
             if problem is None:
                 return {}  # ran out of problems
 
+            problem_bank.record_question(db, state["interview_id"], problem.id)
             return {
                 "current_problem": {
                     "id": problem.id,
@@ -120,6 +110,14 @@ Expected complexity: {problem.get('expected_complexity', 'N/A')}
 Topics: {', '.join(problem.get('topics', []))}
 ---"""
 
+        last = state.get("last_submission")
+        code_section = "\nLatest code result: none yet."
+        if last:
+            code_section = (
+                f"\nLatest code result: {last['kind']} in {last['language']}: "
+                f"{last['status']}, {last['passed']}/{last['total']} tests passed."
+            )
+
         system = f"""You are a friendly but rigorous technical interviewer at a top tech company.
 
 Interview settings:
@@ -130,11 +128,16 @@ Interview settings:
 {problem_section}
 Current stage: {stage}
 
+The candidate has a code editor next to this chat. "Run" checks their code against the
+sample tests; "Submit" runs all tests, including hidden ones. Whether code is correct is
+decided ONLY by that test runner, never by you: don't call their code right or wrong
+beyond what the latest result says.{code_section}
+
 How to behave at each stage:
 - intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational.
-- problem: Present the active problem clearly. Ask what their initial approach would be. Do NOT show any solution or pseudocode.
+- problem: Present the active problem clearly (the full statement and examples are also shown in a panel beside the chat). Ask what their initial approach would be. Do NOT show any solution or pseudocode.
 - discussion: Probe deeper — ask about edge cases, time/space complexity, and alternative approaches. Push them to think harder.
-- coding: Encourage them to write code. Ask clarifying questions. If they're stuck ask a guiding question — do NOT write the code for them.
+- coding: Ask them to write the code in the editor and Run / Submit it. Ask clarifying questions. If they're stuck ask a guiding question — do NOT write the code for them.
 - follow_up: Ask follow-up questions about optimizations, tradeoffs, or related variations of the problem.
 - wrap_up: Briefly summarize what went well. Give one concrete improvement tip. Keep it positive and constructive.
 - end: Thank the candidate and close the session.
@@ -148,3 +151,62 @@ ABSOLUTE RULES:
         return {"messages": [response]}
 
     return interviewer
+
+
+def stage_after_submission(stage: str, status: str) -> str:
+    """
+    Deterministic stage update after a Submit: accepted code moves the interview to
+    follow-up; anything else means we're (at least) in coding. Never moves backwards.
+    """
+    target = "follow_up" if status == "accepted" else "coding"
+    return target if STAGE_ORDER.index(target) > STAGE_ORDER.index(stage) else stage
+
+
+def make_code_evaluator(llm):
+    """
+    The Code Evaluation agent. It receives a verdict already decided by the judge
+    (sandboxed execution against test cases) and explains it like an interviewer
+    would. It does NOT decide correctness and never writes the fix.
+    """
+    def code_evaluator(state: InterviewState) -> dict:
+        report = state["pending_submission"]
+        stage = stage_after_submission(state["stage"], report["status"])
+        problem = state.get("current_problem") or {}
+
+        system = f"""You are the technical interviewer, reacting to the candidate's code submission.
+
+Problem: {problem.get('title', 'unknown')}
+Expected complexity (for your reference only, don't state it): {problem.get('expected_complexity', 'N/A')}
+
+The message below contains the candidate's code and the judge's verdict. The verdict comes
+from actually running the code against test cases. It is FINAL: never contradict it, and
+never claim code works or fails beyond what it says.
+
+How to respond, based on the verdict:
+- accepted: Acknowledge briefly. Then ask them to state the time and space complexity of
+  their code, or ask one follow-up about an optimization or trade-off.
+- wrong_answer: Say which test failed. For a visible test you may cite the input, expected
+  and actual output. For a HIDDEN test, never quote its values; describe the kind of case
+  instead (e.g. "an input with duplicates"). Ask one guiding question that leads them to
+  the bug.
+- runtime_error / time_limit_exceeded / memory_limit_exceeded: Explain what that verdict
+  usually means for code like theirs (e.g. index out of range, infinite loop, too-slow
+  algorithm for the constraints) and ask a guiding question.
+- compile_error: Point them at the compiler message and the line it names.
+- internal_error: Say the test runner had a problem and ask them to try again.
+
+ABSOLUTE RULES:
+1. NEVER write corrected code or the solution, not even a snippet.
+2. Be concise (2-5 sentences) and ask at most one question.
+3. Talk to the candidate directly, like a human interviewer."""
+
+        submission = HumanMessage(content=as_message(report))
+        response = llm.invoke([SystemMessage(content=system)] + state["messages"] + [submission])
+        return {
+            "messages": [submission, response],
+            "stage": stage,
+            "pending_submission": None,
+            "last_submission": compact(report),
+        }
+
+    return code_evaluator
