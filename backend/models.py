@@ -1,6 +1,9 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ARRAY, JSON
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import ARRAY  # Postgres ARRAY, not generic: it has .overlap() (&&)
 from sqlalchemy.sql import func
+
 from database import Base
+
 
 class User(Base):
     __tablename__ = "users"
@@ -22,6 +25,9 @@ class Problem(Base):
     constraints = Column(Text)
     test_cases = Column(JSON, nullable=False)
     expected_complexity = Column(String)
+    # How to call the candidate's code: kind (function/design/codec), names, param types.
+    # See executor/signature.py. Nullable so problems without one can still be discussed.
+    signature = Column(JSON, nullable=True)
 
 
 class Interview(Base):
@@ -36,3 +42,35 @@ class Interview(Base):
     difficulty = Column(String, nullable=False)
     topics = Column(ARRAY(String), nullable=True, default=list)
     status = Column(String, default="in_progress")
+
+
+class InterviewQuestion(Base):
+    """One row per problem asked in an interview, in order. Written by the question generator."""
+    __tablename__ = "interview_questions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    interview_id = Column(Integer, ForeignKey("interviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id = Column(Integer, ForeignKey("problems.id"), nullable=False)
+    position = Column(Integer, nullable=False)  # 1 = first question of the interview
+    asked_at = Column(DateTime(timezone=True), server_default=func.now())
+    solved = Column(Boolean, nullable=False, default=False)  # set when a submit is accepted
+
+
+class Submission(Base):
+    """Every Run and Submit, with the judge's structured result. Phase 4 scoring reads this."""
+    __tablename__ = "submissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    interview_id = Column(Integer, ForeignKey("interviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id = Column(Integer, ForeignKey("problems.id"), nullable=False)
+    interview_question_id = Column(Integer, ForeignKey("interview_questions.id"), nullable=True)
+    kind = Column(String, nullable=False)        # "run" (sample tests) | "submit" (all tests)
+    language = Column(String, nullable=False)
+    code = Column(Text, nullable=False)
+    status = Column(String, nullable=False)      # accepted | wrong_answer | compile_error | ...
+    passed = Column(Integer, nullable=False)
+    total = Column(Integer, nullable=False)
+    runtime_ms = Column(Float, nullable=True)
+    memory_kb = Column(Integer, nullable=True)
+    result = Column(JSON, nullable=False)        # full EvaluationResult (per-test detail)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
