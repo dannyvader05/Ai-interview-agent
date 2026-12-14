@@ -1,31 +1,43 @@
 const BASE_URL = "http://localhost:8000";
 
-export async function getProblems() {
-  const res = await fetch(`${BASE_URL}/problems`);
-  return res.json();
+// One place for fetch + error handling: non-2xx responses throw an Error carrying
+// FastAPI's `detail` message, so components can just try/catch and show it.
+async function request(path, { method = "GET", body } = {}) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = typeof data?.detail === "string" ? data.detail : `Request failed (${res.status})`;
+    throw new Error(detail);
+  }
+  return data;
 }
 
-export async function createInterview(data) {
-  const res = await fetch(`${BASE_URL}/interviews`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  return res.json();
+export function getProblems() {
+  return request("/problems");
 }
 
-export async function startInterview(interviewId) {
-  const res = await fetch(`${BASE_URL}/interviews/${interviewId}/start`, {
-    method: "POST",
-  });
-  return res.json();
+export function createInterview(data) {
+  return request("/interviews", { method: "POST", body: data });
 }
 
-export async function sendMessage(interviewId, message) {
-  const res = await fetch(`${BASE_URL}/interviews/${interviewId}/message`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
-  });
-  return res.json();
+export function startInterview(interviewId) {
+  return request(`/interviews/${interviewId}/start`, { method: "POST" });
+}
+
+export function sendMessage(interviewId, message) {
+  return request(`/interviews/${interviewId}/message`, { method: "POST", body: { message } });
+}
+
+// Run: sample tests only, no AI reply. Returns { result }.
+export function runCode(interviewId, language, code) {
+  return request(`/interviews/${interviewId}/run`, { method: "POST", body: { language, code } });
+}
+
+// Submit: all tests incl. hidden + the interviewer's reaction. Returns { result, reply, stage }.
+export function submitCode(interviewId, language, code) {
+  return request(`/interviews/${interviewId}/submit`, { method: "POST", body: { language, code } });
 }

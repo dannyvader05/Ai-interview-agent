@@ -1,0 +1,193 @@
+import { useEffect, useRef, useState } from "react";
+import { runCode, sendMessage, startInterview, submitCode } from "./api";
+import ChatPanel from "./ChatPanel";
+import CodeEditor from "./CodeEditor";
+import ProblemPanel from "./ProblemPanel";
+import ResultsPanel from "./ResultsPanel";
+import { LANGUAGES, STATUS } from "./labels";
+
+const STAGE_COLORS = {
+  intro: "bg-purple-100 text-purple-800",
+  problem: "bg-blue-100 text-blue-800",
+  discussion: "bg-yellow-100 text-yellow-800",
+  coding: "bg-green-100 text-green-800",
+  follow_up: "bg-orange-100 text-orange-800",
+  wrap_up: "bg-pink-100 text-pink-800",
+  end: "bg-gray-100 text-gray-700",
+};
+
+// Owns all interview state: chat history, stage, current problem, code drafts and
+// the latest judge result. Child components are presentational.
+export default function InterviewRoom({ interview, onEnd }) {
+  const [messages, setMessages] = useState([]);
+  const [stage, setStage] = useState("intro");
+  const [problem, setProblem] = useState(null);
+  const [chatLoading, setChatLoading] = useState(false);
+
+  const [language, setLanguage] = useState(interview.language);
+  // Drafts keyed by "problemId:language", so switching language keeps both versions.
+  const [drafts, setDrafts] = useState({});
+  const [busy, setBusy] = useState(null); // null | "run" | "submit"
+  const [result, setResult] = useState(null);
+  const [resultKind, setResultKind] = useState(null);
+
+  // React StrictMode runs effects twice in dev; the ref makes sure /start is called once.
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    setChatLoading(true);
+    startInterview(interview.id)
+      .then(applyTurn)
+      .catch((e) => addMessage({ role: "ai", content: `Couldn't start the interview: ${e.message}`, error: true }))
+      .finally(() => setChatLoading(false));
+    // One-shot effect: applyTurn only calls state setters, which React keeps stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interview.id]);
+
+  function addMessage(msg) {
+    setMessages((prev) => [...prev, msg]);
+  }
+
+  // Every interviewer turn returns { reply, stage, problem }.
+  function applyTurn(data) {
+    addMessage({ role: "ai", content: data.reply });
+    setStage(data.stage);
+    if (data.problem) {
+      setProblem((prev) => (prev?.id === data.problem.id ? prev : data.problem));
+    }
+  }
+
+  async function handleSend(text) {
+    addMessage({ role: "user", content: text });
+    setChatLoading(true);
+    try {
+      applyTurn(await sendMessage(interview.id, text));
+    } catch (e) {
+      addMessage({ role: "ai", content: `Error: ${e.message}`, error: true });
+    } finally {
+      setChatLoading(false);
+    }
+  }
+
+  const draftKey = problem ? `${problem.id}:${language}` : null;
+  const code = problem ? (drafts[draftKey] ?? problem.starter_code?.[language] ?? "") : "";
+
+  function setCode(value) {
+    setDrafts((prev) => ({ ...prev, [draftKey]: value }));
+  }
+
+  async function handleRun() {
+    setBusy("run");
+    setResultKind("run");
+    try {
+      const data = await runCode(interview.id, language, code);
+      setResult(data.result);
+    } catch (e) {
+      setResult(errorResult(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSubmit() {
+    setBusy("submit");
+    setResultKind("submit");
+    setChatLoading(true);
+    try {
+      const data = await submitCode(interview.id, language, code);
+      setResult(data.result);
+      const label = LANGUAGES.find((l) => l.id === language)?.label ?? language;
+      const status = STATUS[data.result.status]?.label ?? data.result.status;
+      addMessage({ role: "event", content: `Submitted ${label}: ${status} (${data.result.passed}/${data.result.total})` });
+      applyTurn(data);
+    } catch (e) {
+      setResult(errorResult(e));
+    } finally {
+      setBusy(null);
+      setChatLoading(false);
+    }
+  }
+
+  const isEnded = stage === "end";
+
+  const header = (
+    <div className="flex items-center justify-between px-5 py-2.5 border-b border-gray-200 bg-white">
+      <div>
+        <h1 className="text-base font-semibold text-gray-900">AI Interview</h1>
+        <p className="text-xs text-gray-500">
+          {interview.language} · {interview.difficulty} · {interview.duration} min
+        </p>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className={`text-xs font-medium px-3 py-1 rounded-full capitalize ${STAGE_COLORS[stage] || "bg-gray-100"}`}>
+          {stage.replace("_", " ")}
+        </span>
+        <button onClick={onEnd} className="text-sm text-gray-400 hover:text-gray-700">
+          ✕ End
+        </button>
+      </div>
+    </div>
+  );
+
+  const chat = (
+    <ChatPanel messages={messages} loading={chatLoading} isEnded={isEnded} onSend={handleSend} onEnd={onEnd} />
+  );
+
+  // Before a problem is on the table, the chat gets the whole screen.
+  if (!problem) {
+    return (
+      <div className="flex flex-col h-screen bg-white">
+        {header}
+        <div className="flex-1 min-h-0 w-full max-w-3xl mx-auto">{chat}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-screen bg-white">
+      {header}
+      <div className="flex-1 min-h-0 flex">
+        {/* Left: problem statement on top, chat below */}
+        <div className="w-[42%] min-w-[340px] flex flex-col border-r border-gray-200">
+          <div className="max-h-[45%] overflow-y-auto border-b border-gray-200">
+            <ProblemPanel problem={problem} />
+          </div>
+          <div className="flex-1 min-h-0">{chat}</div>
+        </div>
+
+        {/* Right: editor on top, judge results below */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {problem.executable ? (
+            <>
+              <div className="flex-1 min-h-0">
+                <CodeEditor
+                  language={language}
+                  code={code}
+                  onLanguageChange={setLanguage}
+                  onCodeChange={setCode}
+                  onRun={handleRun}
+                  onSubmit={handleSubmit}
+                  onReset={() => setCode(problem.starter_code[language])}
+                  busy={busy}
+                  disabled={isEnded}
+                />
+              </div>
+              <div className="h-[38%] overflow-y-auto border-t border-gray-200">
+                <ResultsPanel result={result} kind={resultKind} busy={busy} />
+              </div>
+            </>
+          ) : (
+            <div className="m-auto text-sm text-gray-400">This problem is discussion-only (no runnable tests).</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Shape a request failure like a judge result so ResultsPanel can show it.
+function errorResult(e) {
+  return { status: "internal_error", passed: 0, total: 0, tests: [], error: e.message, stdout: "" };
+}

@@ -4,7 +4,7 @@ A full-stack, agentic AI platform that conducts realistic technical coding inter
 
 Built as a production-style agentic AI application (multi-agent orchestration, RAG, adaptive logic), not a simple chatbot wrapper — see [Design Principles](#design-principles) below.
 
-> 🚧 **Status: In active development.** Phases 0 and 1 complete (environment, DB, API, and frontend foundation). Currently building Phase 2 (LangGraph agent core).
+> 🚧 **Status: In active development.** Phases 0–3 complete: LangGraph interviewer, Monaco editor, and sandboxed code execution in Python / C++ / Java. Next: Phase 4 (hints + adaptive difficulty).
 
 ---
 
@@ -30,9 +30,9 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 | Agent orchestration | LangGraph, LangChain |
 | LLM | Google Gemini (`gemini-3.6-flash`) via `langchain-google-genai` |
 | Database | PostgreSQL + SQLAlchemy |
-| Local infra | Docker (Postgres now; sandboxed code execution in Phase 3) |
+| Sandbox | Docker container per run (no network, capped memory/CPU, read-only FS, non-root) |
+| Code editor | Monaco Editor (`@monaco-editor/react`) |
 | Vector DB (planned) | pgvector / Chroma |
-| Code editor (planned) | Monaco Editor |
 | Observability (planned) | LangSmith / Langfuse |
 
 ---
@@ -42,21 +42,25 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 ```
 ai-interview-agent/
 ├── backend/
-│   ├── database.py       # SQLAlchemy engine/session setup
-│   ├── models.py         # User, Problem, Interview tables
-│   ├── init_db.py        # One-time table creation script
-│   ├── seed_data.json    # 15 starter coding problems
-│   ├── seed_db.py        # Loads seed_data.json into the DB
-│   ├── main.py           # FastAPI app and routes
-│   ├── requirements.txt
-│   └── .env              # DATABASE_URL, GOOGLE_API_KEY (not committed)
-├── frontend/
-│   └── src/
-│       ├── api.js             # Fetch wrapper for backend endpoints
-│       ├── InterviewSetup.jsx # Interview configuration form
-│       └── App.jsx
-├── docker-compose.yml    # PostgreSQL container
-└── .gitignore
+│   ├── agent/                # LangGraph: state, nodes (router, question generator,
+│   │                         #   interviewer, code evaluator), graph
+│   ├── executor/             # Code executor tool: drivers per language, Docker sandbox, judge
+│   ├── tests/                # Executor tests + reference solutions
+│   ├── problem_bank.py       # Problem DB tool (pick, record, public view)
+│   ├── database.py           # SQLAlchemy engine/session setup
+│   ├── models.py             # User, Problem, Interview, InterviewQuestion, Submission
+│   ├── migrate.py            # Idempotent dev migrations
+│   ├── seed_data.json        # 15 problems with signatures + sample and hidden tests
+│   ├── seed_db.py            # Upserts seed_data.json into the DB
+│   ├── main.py               # FastAPI app and routes
+│   └── .env                  # DATABASE_URL, GOOGLE_API_KEY (not committed)
+├── frontend/src/
+│   ├── api.js                # Fetch wrappers for backend endpoints
+│   ├── InterviewSetup.jsx    # Interview configuration form
+│   ├── InterviewRoom.jsx     # Interview state + split layout
+│   ├── ChatPanel.jsx, ProblemPanel.jsx, CodeEditor.jsx, ResultsPanel.jsx
+│   └── App.jsx
+└── docker-compose.yml        # PostgreSQL container
 ```
 
 ---
@@ -87,11 +91,18 @@ Start Postgres (from repo root):
 docker compose up -d
 ```
 
-Create tables and seed data:
+Create tables, seed data, and pull the sandbox images:
 ```bash
 cd backend
-python init_db.py
+python migrate.py
 python seed_db.py
+python -m executor.setup   # python:3.12-slim, gcc:14, eclipse-temurin:21-jdk
+```
+
+Run the executor tests (Docker must be running):
+```bash
+pip install -r requirements-dev.txt
+pytest -q
 ```
 
 Run the API:
@@ -117,7 +128,7 @@ App available at `http://localhost:5173`.
 | 0 — Environment Setup | ✅ Done | Repo structure, Docker Postgres, Vite + Tailwind frontend |
 | 1 — Foundation | ✅ Done | DB schema, seed data, FastAPI routes, React interview setup flow |
 | 2 — Agentic Core | ✅ Done | LangGraph: Interview Manager, Question Generator, Interviewer Agent |
-| 3 — Code Editor + Execution | 🔨 In progress | Monaco editor, sandboxed code execution, test evaluation |
+| 3 — Code Editor + Execution | ✅ Done | Monaco editor, Docker sandbox (Python/C++/Java), deterministic judge, Code Evaluation agent |
 | 4 — Adaptive Difficulty | ⏳ Planned | Hint agent, performance scoring, difficulty adjustment |
 | 5 — RAG + Memory | ⏳ Planned | Vector DB of interview concepts, long-term candidate memory |
 | 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
