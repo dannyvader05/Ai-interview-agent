@@ -17,12 +17,18 @@ ALTERS = [
     "ALTER TABLE interviews ADD COLUMN IF NOT EXISTS topics VARCHAR[] DEFAULT '{}'",
     # Phase 3
     "ALTER TABLE problems ADD COLUMN IF NOT EXISTS signature JSON",
+    # Phase 4
+    "ALTER TABLE problems ADD COLUMN IF NOT EXISTS hints JSON",
+    "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS hints_used INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ",
+    "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION",
+    "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS score_breakdown JSON",
 ]
+
+# New tables first (no-op for tables that exist), then columns added to old tables.
+Base.metadata.create_all(bind=engine)
 
 with engine.begin() as conn:
     for stmt in ALTERS:
         conn.execute(text(stmt))
-
-# Phase 3: interview_questions, submissions
-Base.metadata.create_all(bind=engine)
 print("Migrations done.")

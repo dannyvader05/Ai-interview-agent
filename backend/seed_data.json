@@ -13,6 +13,7 @@
       {"input": {"nums": [1, 5, 9, 14, 20], "target": 34}, "output": [3, 4], "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(n) space",
+    "hints": ["For each number, which other value would you need to reach the target?", "Checking every pair is O(n^2). Which data structure answers 'have I seen value x before?' in O(1)?", "Walk the array once with a hash map from value to index. For each nums[i], first look up target - nums[i]; if it's there you have the pair, otherwise store nums[i] -> i."],
     "signature": {"kind": "function", "function": "twoSum", "params": [{"name": "nums", "type": "int[]"}, {"name": "target", "type": "int"}], "returns": "int[]", "compare": "unordered"}
   },
   {
@@ -30,6 +31,7 @@
       {"input": {"s": ")"}, "output": false, "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(n) space",
+    "hints": ["When you meet a closing bracket, which opening bracket must it match?", "The most recent unmatched opening bracket has to be closed first: last in, first out.", "Push opening brackets onto a stack. On a closing bracket the stack must be non-empty and its top must be the matching opener, so pop it. At the end the stack must be empty."],
     "signature": {"kind": "function", "function": "isValid", "params": [{"name": "s", "type": "string"}], "returns": "bool"}
   },
   {
@@ -45,6 +47,7 @@
       {"input": {"nums": [5, 4, -1, 7, 8]}, "output": 23, "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(1) space",
+    "hints": ["Think about the best subarray that ends exactly at index i.", "If the best sum ending at i-1 is negative, would you ever want to extend it?", "Keep a running sum: cur = max(nums[i], cur + nums[i]), and track the largest cur you see. One pass, O(1) extra space (Kadane's algorithm)."],
     "signature": {"kind": "function", "function": "maxSubArray", "params": [{"name": "nums", "type": "int[]"}], "returns": "int"}
   },
   {
@@ -60,6 +63,7 @@
       {"input": {"root": [1, 2, 3, 4, null, null, 5]}, "output": [[1], [2, 3], [4, 5]], "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(n) space",
+    "hints": ["Which traversal visits nodes level by level instead of going deep first?", "Use a queue (BFS). How can you tell where one level ends and the next begins?", "While the queue isn't empty, read its current size k, pop exactly k nodes into one level list and push their non-null children. Append each level list to the answer. An empty tree gives []."],
     "signature": {"kind": "function", "function": "levelOrder", "params": [{"name": "root", "type": "tree"}], "returns": "int[][]", "java_returns": "List<List<Integer>>"}
   },
   {
@@ -75,6 +79,7 @@
       {"input": {"grid": [["0"]]}, "output": 0, "hidden": true}
     ],
     "expected_complexity": "O(m*n) time, O(m*n) space",
+    "hints": ["When you find a '1' you haven't seen yet, how much of the grid belongs to that same island?", "Flood-fill from each new land cell with DFS or BFS, marking cells visited so they're never counted twice.", "Scan every cell. On an unvisited '1', add one to the count and DFS/BFS through its 4 neighbours, marking each land cell visited (or overwriting it with '0'). O(m*n) total."],
     "signature": {"kind": "function", "function": "numIslands", "params": [{"name": "grid", "type": "char[][]"}], "returns": "int"}
   },
   {
@@ -91,6 +96,7 @@
       {"input": {"text1": "oxcpqrsvwf", "text2": "shmtulqrypy"}, "output": 2, "hidden": true}
     ],
     "expected_complexity": "O(m*n) time, O(m*n) space",
+    "hints": ["Compare the last characters of the two strings. What follows if they're equal? If they're not?", "Define dp[i][j] = LCS length of text1[:i] and text2[:j]. The subproblems overlap, so fill a table.", "If text1[i-1] == text2[j-1] then dp[i][j] = dp[i-1][j-1] + 1, else max(dp[i-1][j], dp[i][j-1]). Fill row by row; the answer is dp[m][n]."],
     "signature": {"kind": "function", "function": "longestCommonSubsequence", "params": [{"name": "text1", "type": "string"}, {"name": "text2", "type": "string"}], "returns": "int"}
   },
   {
@@ -107,6 +113,7 @@
       {"input": {"intervals": [[8, 10], [1, 3], [2, 6]]}, "output": [[1, 6], [8, 10]], "hidden": true}
     ],
     "expected_complexity": "O(n log n) time, O(n) space",
+    "hints": ["Would this be easier if the intervals were in some particular order?", "Sort by start. After that, an interval can only overlap the one you most recently kept.", "Sort by start and keep a result list. For each interval: if its start <= the last kept end, extend that end to the max of both ends; otherwise append it as a new interval."],
     "signature": {"kind": "function", "function": "merge", "params": [{"name": "intervals", "type": "int[][]"}], "returns": "int[][]"}
   },
   {
@@ -123,6 +130,7 @@
       {"input": {"numCourses": 1, "prerequisites": []}, "output": true, "hidden": true}
     ],
     "expected_complexity": "O(V+E) time, O(V+E) space",
+    "hints": ["Model courses and prerequisites as a graph. What shape in that graph would make finishing impossible?", "It's cycle detection in a directed graph: topological sort (Kahn's algorithm) or DFS with three colours.", "Build adjacency lists and in-degrees. Queue every course with in-degree 0; pop one, count it, decrement its neighbours' in-degrees and queue any that reach 0. You can finish iff the count equals numCourses."],
     "signature": {"kind": "function", "function": "canFinish", "params": [{"name": "numCourses", "type": "int"}, {"name": "prerequisites", "type": "int[][]"}], "returns": "bool"}
   },
   {
@@ -137,6 +145,7 @@
       {"input": {"ops": ["LRUCache", "put", "put", "put", "get", "put", "get", "get"], "args": [[2], [1, 1], [2, 2], [1, 10], [1], [3, 3], [2], [1]]}, "output": [null, null, null, null, 10, null, -1, 10], "hidden": true}
     ],
     "expected_complexity": "O(1) time per operation, O(capacity) space",
+    "hints": ["You need O(1) lookup by key and an O(1) way to find the least recently used key. Can one structure do both?", "Combine a hash map with a doubly linked list kept in order of recency.", "Map key -> list node. On get/put move the node to the front; on putting a new key at full capacity, unlink the tail node and delete its key from the map. Sentinel head/tail nodes remove the edge cases."],
     "signature": {"kind": "design", "class": "LRUCache", "constructor": [{"name": "capacity", "type": "int"}], "methods": {"get": {"params": [{"name": "key", "type": "int"}], "returns": "int"}, "put": {"params": [{"name": "key", "type": "int"}, {"name": "value", "type": "int"}], "returns": "void"}}}
   },
   {
@@ -153,6 +162,7 @@
       {"input": {"s": "cars", "wordDict": ["car", "ca", "rs"]}, "output": true, "hidden": true}
     ],
     "expected_complexity": "O(n^2) time, O(n) space",
+    "hints": ["If s can be segmented, what must be true about some prefix of s?", "Let dp[i] mean 's[:i] can be segmented'. Put the dictionary in a set for fast lookups.", "dp[0] = true. dp[i] is true if some j < i has dp[j] true and s[j:i] in the word set. The answer is dp[len(s)]."],
     "signature": {"kind": "function", "function": "wordBreak", "params": [{"name": "s", "type": "string"}, {"name": "wordDict", "type": "string[]"}], "returns": "bool"}
   },
   {
@@ -169,6 +179,7 @@
       {"input": {"root": [-1, 0, 1]}, "output": [-1, 0, 1], "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(n) space",
+    "hints": ["A traversal alone is ambiguous. What extra information would pin down the tree's shape?", "Write a marker for every null child; then a preorder (or level-order) sequence fully determines the tree.", "Serialize in preorder: value, left subtree, right subtree, with a marker such as '#' for null, joined by commas. Deserialize by reading tokens in the same order with a recursive function that returns null on '#'."],
     "signature": {"kind": "codec", "class": "Codec"}
   },
   {
@@ -184,6 +195,7 @@
       {"input": {"height": [5, 4, 1, 2]}, "output": 1, "hidden": true}
     ],
     "expected_complexity": "O(n) time, O(1) space",
+    "hints": ["How much water can sit above a single bar i? What does that depend on?", "Water at i = min(tallest bar on its left, tallest on its right) - height[i]. Precomputing both sides gives O(n) time.", "For O(1) space use two pointers from both ends, tracking leftMax and rightMax. Move the side whose max is smaller: its water is that max - height, because the other side is known to be at least as tall."],
     "signature": {"kind": "function", "function": "trap", "params": [{"name": "height", "type": "int[]"}], "returns": "int"}
   },
   {
@@ -199,6 +211,7 @@
       {"input": {"n": 4, "edges": [[0, 1, 4], [0, 2, 1], [2, 1, 2], [1, 3, 1]], "src": 0}, "output": [0, 3, 1, 4], "hidden": true}
     ],
     "expected_complexity": "O((V+E) log V) time",
+    "hints": ["All weights are non-negative. At any moment, which node's shortest distance can you be sure of?", "Dijkstra's algorithm: always settle the unsettled node with the smallest tentative distance, using a min-heap.", "dist = [inf]*n, dist[src] = 0, heap = [(0, src)]. Pop (d, u); skip it if d > dist[u]; for each edge u->v with weight w, if d + w < dist[v], update dist[v] and push it. Finally replace inf with -1."],
     "signature": {"kind": "function", "function": "shortestPaths", "params": [{"name": "n", "type": "int"}, {"name": "edges", "type": "int[][]"}, {"name": "src", "type": "int"}], "returns": "int[]"}
   },
   {
@@ -215,6 +228,7 @@
       {"input": {"s": "aa", "p": "a"}, "output": false, "hidden": true}
     ],
     "expected_complexity": "O(m*n) time, O(m*n) space",
+    "hints": ["The tricky part is '*'. What two choices does 'x*' give you each time?", "'x*' either matches zero copies (skip the pair) or one more copy if the current character matches x. Recurse over (i, j) positions and memoise.", "dp(i, j) = s[i:] matches p[j:]. first = i < len(s) and p[j] in {s[i], '.'}. If p[j+1] == '*': dp(i, j) = dp(i, j+2) or (first and dp(i+1, j)); else dp(i, j) = first and dp(i+1, j+1)."],
     "signature": {"kind": "function", "function": "isMatch", "params": [{"name": "s", "type": "string"}, {"name": "p", "type": "string"}], "returns": "bool"}
   },
   {
@@ -231,6 +245,7 @@
       {"input": {"nums": [1, 3, 5, 7, 9, 11, 13], "target": 1}, "output": 0, "hidden": true}
     ],
     "expected_complexity": "O(log n) time, O(1) space",
+    "hints": ["The array is sorted. What does comparing the target with the middle element tell you?", "Keep a search range [lo, hi] and halve it every step.", "While lo <= hi: mid = lo + (hi - lo) // 2. If nums[mid] == target return mid; if it's smaller set lo = mid + 1, else hi = mid - 1. Return -1 when the range is empty."],
     "signature": {"kind": "function", "function": "search", "params": [{"name": "nums", "type": "int[]"}, {"name": "target", "type": "int"}], "returns": "int"}
   }
 ]

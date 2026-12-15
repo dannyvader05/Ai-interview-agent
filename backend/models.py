@@ -28,6 +28,9 @@ class Problem(Base):
     # How to call the candidate's code: kind (function/design/codec), names, param types.
     # See executor/signature.py. Nullable so problems without one can still be discussed.
     signature = Column(JSON, nullable=True)
+    # Three progressive hints (nudge → approach → algorithm outline). Never sent to the
+    # browser except one at a time through the Hint agent.
+    hints = Column(JSON, nullable=True)
 
 
 class Interview(Base):
@@ -54,6 +57,11 @@ class InterviewQuestion(Base):
     position = Column(Integer, nullable=False)  # 1 = first question of the interview
     asked_at = Column(DateTime(timezone=True), server_default=func.now())
     solved = Column(Boolean, nullable=False, default=False)  # set when a submit is accepted
+    # Phase 4
+    hints_used = Column(Integer, nullable=False, default=0)
+    finished_at = Column(DateTime(timezone=True), nullable=True)  # moved on / interview ended
+    score = Column(Float, nullable=True)            # 0-100, frozen at finished_at
+    score_breakdown = Column(JSON, nullable=True)   # components + the stats they came from
 
 
 class Submission(Base):

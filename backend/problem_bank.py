@@ -9,9 +9,24 @@ from sqlalchemy.orm import Session
 from executor import starter_code
 from models import InterviewQuestion, Problem
 
+DIFFICULTIES = ["easy", "medium", "hard"]
+
 
 def pick_problem(db: Session, difficulty: str, topics: list[str], exclude_ids: list[int]) -> Problem | None:
-    """Deterministic pick: matching difficulty, overlapping topic, not asked yet. No LLM."""
+    """
+    Deterministic pick, no LLM: not asked yet, preferring (1) the requested difficulty,
+    then the nearest other difficulty, and within one difficulty (2) an overlapping
+    topic. Returns None only when every problem has been asked.
+    """
+    by_distance = sorted(DIFFICULTIES, key=lambda d: abs(DIFFICULTIES.index(d) - DIFFICULTIES.index(difficulty)))
+    for level in by_distance:
+        problem = _pick_at(db, level, topics, exclude_ids)
+        if problem is not None:
+            return problem
+    return None
+
+
+def _pick_at(db: Session, difficulty: str, topics: list[str], exclude_ids: list[int]) -> Problem | None:
     base = db.query(Problem).filter(Problem.difficulty == difficulty)
     if exclude_ids:
         base = base.filter(Problem.id.notin_(exclude_ids))
@@ -51,7 +66,7 @@ def get_question(db: Session, interview_id: int, problem_id: int) -> InterviewQu
 def public_view(problem: Problem, with_starter: bool = True) -> dict:
     """
     What the candidate's browser may see. Excludes hidden tests, expected outputs
-    of hidden tests, expected complexity, and topics (topics like
+    of hidden tests, expected complexity, hints, and topics (topics like
     "dynamic_programming" would give the approach away).
     """
     view = {
@@ -62,6 +77,7 @@ def public_view(problem: Problem, with_starter: bool = True) -> dict:
         "constraints": problem.constraints,
         "examples": [{"input": t["input"], "output": t["output"]} for t in problem.test_cases if not t.get("hidden")],
         "executable": problem.signature is not None,
+        "hints_available": len(problem.hints or []),  # the count only; text comes via /hint
     }
     if with_starter and problem.signature:
         view["starter_code"] = starter_code(problem.signature)

@@ -8,7 +8,7 @@ import json
 from database import SessionLocal
 from models import Problem
 
-FIELDS = ["description", "difficulty", "topics", "constraints", "test_cases", "expected_complexity", "signature"]
+FIELDS = ["description", "difficulty", "topics", "constraints", "test_cases", "expected_complexity", "signature", "hints"]
 
 
 def seed():
