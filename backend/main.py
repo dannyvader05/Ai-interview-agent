@@ -1,20 +1,28 @@
 import os
+from datetime import UTC, datetime
 from typing import Literal
 
+import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from langchain_core.messages import HumanMessage
+from fastapi.responses import JSONResponse
+from google.genai.errors import APIError
+from langchain_core.exceptions import ModelError
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai._common import GoogleGenerativeAIError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+import hints
 import problem_bank
+import scoring
 from agent.graph import build_graph
 from agent.submission_report import build_report, compact
 from database import SessionLocal, get_db
 from executor import evaluate
-from models import Interview, Problem, Submission
+from models import Interview, InterviewQuestion, Problem, Submission
 
 load_dotenv()
 
@@ -27,10 +35,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Model name from .env so a deprecated or overloaded model can be swapped without a code change.
+# The defaults (no timeout, 6 retries with backoff) made a busy model hang a request for
+# minutes; a bounded timeout turns that into a clear 503 the UI can show.
 llm = ChatGoogleGenerativeAI(
-    model="gemini-3.8-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     google_api_key=os.getenv("GOOGLE_API_KEY"),
+    timeout=60,
+    max_retries=2,
 )
+
+LLM_ERRORS = (ModelError, APIError, GoogleGenerativeAIError, httpx.TimeoutException)
+
+
+async def llm_unavailable(request: Request, exc: Exception):
+    """Gemini failures (overloaded, timed out, rate limited) become a 503 with a readable message."""
+    return JSONResponse(
+        status_code=503,
+        content={"detail": f"The AI model didn't respond ({type(exc).__name__}). Please try again in a moment."},
+    )
+
+
+# Registered per class (not for Exception): handlers for specific classes run inside
+# the CORS middleware, so the browser can read the 503 instead of seeing a CORS error.
+for error_class in LLM_ERRORS:
+    app.add_exception_handler(error_class, llm_unavailable)
 
 # Build the graph once at startup — the InMemorySaver checkpointer lives here.
 graph = build_graph(llm, SessionLocal)
@@ -82,31 +111,54 @@ def _turn_response(db: Session, state: dict) -> dict:
         # .text, not .content: newer Gemini models return a list of content blocks.
         "reply": state["messages"][-1].text,
         "stage": state["stage"],
+        "difficulty": state["difficulty"],  # can change after each problem (Difficulty Manager)
         "problem": _problem_view(db, state),
     }
 
 
+def _ensure_active(interview: Interview) -> None:
+    if interview.status == "completed":
+        raise HTTPException(status_code=409, detail="Interview is already completed.")
+
+
 def _current_problem(db: Session, interview_id: int) -> Problem:
     """
-    The problem to judge against comes from the graph state, never from the client,
-    so a candidate can't submit against a different (or easier) problem.
+    The problem on the table comes from the graph state, never from the client,
+    so a candidate can't submit against (or get hints for) a different problem.
     """
     snapshot = graph.get_state(_config(interview_id))
     current = (snapshot.values or {}).get("current_problem")
-    if not current:
+    problem = problem_bank.get_problem(db, current["id"]) if current else None
+    if problem is None:
         raise HTTPException(status_code=409, detail="No problem has been presented yet.")
-    problem = problem_bank.get_problem(db, current["id"])
-    if problem is None or problem.signature is None:
-        raise HTTPException(status_code=409, detail="This problem can't be executed.")
     return problem
+
+
+def _current_question(db: Session, interview_id: int) -> tuple[Problem, InterviewQuestion]:
+    problem = _current_problem(db, interview_id)
+    question = problem_bank.get_question(db, interview_id, problem.id)
+    if question is None:
+        raise HTTPException(status_code=409, detail="No problem has been presented yet.")
+    return problem, question
+
+
+def _finish_interview(db: Session, interview: Interview) -> None:
+    """Freezes every unscored question and marks the interview completed. Idempotent."""
+    open_questions = db.query(InterviewQuestion).filter_by(interview_id=interview.id, finished_at=None).all()
+    for q in open_questions:
+        scoring.finalize_question(db, q)
+    if interview.status != "completed":
+        interview.status = "completed"
+        interview.end_time = datetime.now(UTC)
+        db.commit()
 
 
 def _judge(db: Session, interview_id: int, body: CodeBody, kind: str) -> tuple[Problem, dict, dict]:
     """Runs the code, stores a submissions row, returns (problem, result, report)."""
-    interview = _get_interview(db, interview_id)
-    if interview.status == "completed":
-        raise HTTPException(status_code=409, detail="Interview is already completed.")
+    _ensure_active(_get_interview(db, interview_id))
     problem = _current_problem(db, interview_id)
+    if problem.signature is None:
+        raise HTTPException(status_code=409, detail="This problem can't be executed.")
 
     include_hidden = kind == "submit"
     tests_used = [t for t in problem.test_cases if include_hidden or not t.get("hidden")]
@@ -199,6 +251,8 @@ def start_interview(interview_id: int, db: Session = Depends(get_db)):
         "hints_used": 0,
         "pending_submission": None,
         "last_submission": None,
+        "problem_hints": 0,
+        "pending_next": None,
     }
 
     result = graph.invoke(initial_state, config=_config(interview_id))
@@ -213,13 +267,13 @@ def send_message(interview_id: int, body: MessageBody, db: Session = Depends(get
     One interview = one thread_id in the checkpointer.
     """
     interview = _get_interview(db, interview_id)
+    _ensure_active(interview)
 
     result = graph.invoke({"messages": [HumanMessage(content=body.message)]}, config=_config(interview_id))
 
-    # Mark interview as completed when stage reaches end
-    if result["stage"] == "end" and interview.status != "completed":
-        interview.status = "completed"
-        db.commit()
+    # The conversation reached its end: score what's open and close the interview.
+    if result["stage"] == "end":
+        _finish_interview(db, interview)
 
     return _turn_response(db, result)
 
@@ -259,3 +313,67 @@ def list_submissions(interview_id: int, db: Session = Depends(get_db)):
         }
         for s in rows
     ]
+
+
+@app.post("/interviews/{interview_id}/hint")
+def get_hint(interview_id: int, db: Session = Depends(get_db)):
+    """
+    Hint agent: the next pre-written hint for the current problem (levels 1-3), no LLM.
+    The hint is also written into the conversation (update_state, no nodes run) so the
+    interviewer knows what the candidate has already been told.
+    """
+    _ensure_active(_get_interview(db, interview_id))
+    problem, question = _current_question(db, interview_id)
+    if question.solved:
+        raise HTTPException(status_code=409, detail="You've already solved this problem.")
+
+    hint = hints.give_hint(db, problem, question)
+    if hint is None:
+        raise HTTPException(status_code=409, detail="No hints left for this problem.")
+
+    config = _config(interview_id)
+    state = graph.get_state(config).values
+    graph.update_state(config, {
+        "messages": [
+            HumanMessage(content=f"[The candidate pressed the Hint button: hint {hint['level']}/{hint['total']}]"),
+            AIMessage(content=f"Hint {hint['level']}/{hint['total']}: {hint['text']}"),
+        ],
+        "hints_used": state.get("hints_used", 0) + 1,
+        "problem_hints": hint["level"],
+    })
+    return hint
+
+
+@app.post("/interviews/{interview_id}/next")
+def next_problem(interview_id: int, db: Session = Depends(get_db)):
+    """
+    Moves on to the next problem, solved or not. The Performance Evaluator freezes
+    the current question's score; the graph's difficulty_manager node turns that
+    score into the next difficulty; question_generator picks the problem.
+    """
+    _ensure_active(_get_interview(db, interview_id))
+    problem, question = _current_question(db, interview_id)
+    scored = scoring.finalize_question(db, question)
+
+    state = graph.invoke(
+        {"pending_next": {"title": problem.title, "score": scored["score"], "hints_used": question.hints_used}},
+        config=_config(interview_id),
+    )
+    return {**_turn_response(db, state), "finished": {"title": problem.title, "score": scored["score"]}}
+
+
+@app.post("/interviews/{interview_id}/end")
+def end_interview(interview_id: int, db: Session = Depends(get_db)):
+    """Ends the interview now (no LLM call) and returns the final report."""
+    interview = _get_interview(db, interview_id)
+    _finish_interview(db, interview)
+    config = _config(interview_id)
+    if graph.get_state(config).values.get("messages"):
+        graph.update_state(config, {"stage": "end"})
+    return scoring.interview_report(db, interview)
+
+
+@app.get("/interviews/{interview_id}/report")
+def get_report(interview_id: int, db: Session = Depends(get_db)):
+    """Performance report: per-question and per-topic scores. Live while in progress."""
+    return scoring.interview_report(db, _get_interview(db, interview_id))

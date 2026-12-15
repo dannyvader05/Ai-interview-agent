@@ -15,7 +15,7 @@ class InterviewState(TypedDict):
     topics: list[str]
     language: str
     duration: int
-    hints_used: int
+    hints_used: int  # total over the whole interview
     # Phase 3: code execution
     # pending_submission is set by POST /submit for exactly one graph run: it routes
     # the graph to the code_evaluator node, which clears it again.
@@ -23,3 +23,9 @@ class InterviewState(TypedDict):
     # last_submission is a compact summary of the latest Run/Submit, so the
     # interviewer knows where the candidate stands on later turns.
     last_submission: dict | None
+    # Phase 4
+    # hints given on the current problem (0-3); reset when the next problem starts.
+    problem_hints: int
+    # pending_next is set by POST /next for exactly one graph run: it routes the graph
+    # to the difficulty_manager node with the finished question's score.
+    pending_next: dict | None

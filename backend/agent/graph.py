@@ -1,7 +1,13 @@
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from .nodes import make_code_evaluator, make_interviewer, make_question_generator, make_stage_router
+from .nodes import (
+    make_code_evaluator,
+    make_difficulty_manager,
+    make_interviewer,
+    make_question_generator,
+    make_stage_router,
+)
 from .state import InterviewState
 
 # Single in-process checkpointer: survives requests, lost on server restart.
@@ -11,10 +17,15 @@ _checkpointer = InMemorySaver()
 
 def route_entry(state: InterviewState) -> str:
     """
-    Conditional entry: a code submission goes straight to the Code Evaluation agent.
-    A normal chat message goes through stage routing as before.
+    Conditional entry, decided by which one-shot field the route set:
+    a code submission goes straight to the Code Evaluation agent, "next problem"
+    goes to the Difficulty Manager, a normal chat message goes through stage routing.
     """
-    return "code_evaluator" if state.get("pending_submission") else "stage_router"
+    if state.get("pending_submission"):
+        return "code_evaluator"
+    if state.get("pending_next"):
+        return "difficulty_manager"
+    return "stage_router"
 
 
 def route_after_stage_router(state: InterviewState) -> str:
@@ -35,8 +46,9 @@ def build_graph(llm, db_session_factory):
 
     Graph topology:
         START ─(submission?)─► code_evaluator → END
-          └─(chat message)─► stage_router ─(needs problem?)─► question_generator → interviewer → END
-                                         └─(no)────────────────────────────────► interviewer → END
+          ├─(next problem?)─► difficulty_manager → question_generator → interviewer → END
+          └─(chat message)──► stage_router ─(needs problem?)─► question_generator → interviewer → END
+                                          └─(no)────────────────────────────────► interviewer → END
     """
     builder = StateGraph(InterviewState)
 
@@ -44,17 +56,23 @@ def build_graph(llm, db_session_factory):
     builder.add_node("question_generator", make_question_generator(db_session_factory))
     builder.add_node("interviewer", make_interviewer(llm))
     builder.add_node("code_evaluator", make_code_evaluator(llm))
+    builder.add_node("difficulty_manager", make_difficulty_manager())
 
     builder.add_conditional_edges(
         START,
         route_entry,
-        {"code_evaluator": "code_evaluator", "stage_router": "stage_router"},
+        {
+            "code_evaluator": "code_evaluator",
+            "difficulty_manager": "difficulty_manager",
+            "stage_router": "stage_router",
+        },
     )
     builder.add_conditional_edges(
         "stage_router",
         route_after_stage_router,
         {"question_generator": "question_generator", "interviewer": "interviewer"},
     )
+    builder.add_edge("difficulty_manager", "question_generator")
     builder.add_edge("question_generator", "interviewer")
     builder.add_edge("interviewer", END)
     builder.add_edge("code_evaluator", END)

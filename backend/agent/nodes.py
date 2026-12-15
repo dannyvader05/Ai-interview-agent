@@ -3,6 +3,8 @@ from typing import Literal
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
+from scoring import next_difficulty
+
 from .state import InterviewState
 from .submission_report import as_message, compact
 
@@ -68,7 +70,8 @@ def make_question_generator(db_session_factory):
                 db, state["difficulty"], state["topics"], state["asked_problem_ids"]
             )
             if problem is None:
-                return {}  # ran out of problems
+                # Every problem has been asked: nothing left to present, so wrap up.
+                return {"stage": "wrap_up"}
 
             problem_bank.record_question(db, state["interview_id"], problem.id)
             return {
@@ -124,7 +127,7 @@ Interview settings:
 - Language: {state['language']}
 - Difficulty: {state['difficulty']}
 - Duration: {state['duration']} minutes
-- Hints used so far: {state['hints_used']}
+- Hints used on this problem: {state.get('problem_hints', 0)} of 3
 {problem_section}
 Current stage: {stage}
 
@@ -132,6 +135,10 @@ The candidate has a code editor next to this chat. "Run" checks their code again
 sample tests; "Submit" runs all tests, including hidden ones. Whether code is correct is
 decided ONLY by that test runner, never by you: don't call their code right or wrong
 beyond what the latest result says.{code_section}
+
+There is also a "Hint" button: it gives pre-written hints (they appear in this chat as
+"Hint k/3") and each one lowers the candidate's score. If they're stuck, you may suggest
+it, but never give away more than the hints already shown.
 
 How to behave at each stage:
 - intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational.
@@ -210,3 +217,32 @@ ABSOLUTE RULES:
         }
 
     return code_evaluator
+
+
+def make_difficulty_manager():
+    """
+    Runs when the candidate moves on to the next problem (POST /next). Pure Python:
+    the finished question's score goes through the Difficulty Manager's scoring
+    function, then the state is reset for a fresh problem. The graph continues to
+    question_generator, which picks a problem at the new difficulty.
+    """
+    def difficulty_manager(state: InterviewState) -> dict:
+        finished = state["pending_next"]
+        old = state["difficulty"]
+        new, reason = next_difficulty(old, finished["score"], finished["hints_used"])
+        note = HumanMessage(content=(
+            f"[The candidate moved on from {finished['title']}. Its score was {finished['score']:g}/100, "
+            f"so the Difficulty Manager set the next problem to {new} ({reason}). "
+            f"Present the new problem.]"
+        ))
+        return {
+            "messages": [note],
+            "difficulty": new,
+            "stage": "problem",          # deliberate jump back: a new problem starts the cycle again
+            "current_problem": None,     # makes question_generator fetch the next one
+            "problem_hints": 0,
+            "last_submission": None,
+            "pending_next": None,
+        }
+
+    return difficulty_manager
