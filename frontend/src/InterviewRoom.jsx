@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { runCode, sendMessage, startInterview, submitCode } from "./api";
+import { endInterview, getHint, getReport, nextProblem, runCode, sendMessage, startInterview, submitCode } from "./api";
 import ChatPanel from "./ChatPanel";
 import CodeEditor from "./CodeEditor";
 import ProblemPanel from "./ProblemPanel";
+import ReportView from "./ReportView";
 import ResultsPanel from "./ResultsPanel";
 import { LANGUAGES, STATUS } from "./labels";
 
@@ -23,6 +24,12 @@ export default function InterviewRoom({ interview, onEnd }) {
   const [stage, setStage] = useState("intro");
   const [problem, setProblem] = useState(null);
   const [chatLoading, setChatLoading] = useState(false);
+  // Difficulty can change after each problem (Difficulty Manager on the backend).
+  const [difficulty, setDifficulty] = useState(interview.difficulty);
+  const [hintsUsed, setHintsUsed] = useState(0); // on the current problem
+  const [solved, setSolved] = useState(false); // current problem accepted on submit
+  const [action, setAction] = useState(null); // null | "hint" | "next" | "finish"
+  const [report, setReport] = useState(null);
 
   const [language, setLanguage] = useState(interview.language);
   // Drafts keyed by "problemId:language", so switching language keeps both versions.
@@ -50,12 +57,75 @@ export default function InterviewRoom({ interview, onEnd }) {
     setMessages((prev) => [...prev, msg]);
   }
 
-  // Every interviewer turn returns { reply, stage, problem }.
+  // Every interviewer turn returns { reply, stage, difficulty, problem }.
   function applyTurn(data) {
     addMessage({ role: "ai", content: data.reply });
     setStage(data.stage);
+    if (data.difficulty) setDifficulty(data.difficulty);
     if (data.problem) {
       setProblem((prev) => (prev?.id === data.problem.id ? prev : data.problem));
+    }
+  }
+
+  // A new problem (or none left) starts with a clean slate.
+  function resetForNewProblem(next) {
+    setProblem(next);
+    setHintsUsed(0);
+    setSolved(false);
+    setResult(null);
+    setResultKind(null);
+  }
+
+  async function handleHint() {
+    setAction("hint");
+    try {
+      const hint = await getHint(interview.id);
+      setHintsUsed(hint.level);
+      addMessage({ role: "hint", content: `Hint ${hint.level}/${hint.total}: ${hint.text}` });
+    } catch (e) {
+      addMessage({ role: "event", content: e.message });
+    } finally {
+      setAction(null);
+    }
+  }
+
+  async function handleNext() {
+    if (!solved && !window.confirm("Move on without solving this problem? It will be scored as it stands.")) return;
+    setAction("next");
+    setChatLoading(true);
+    try {
+      const data = await nextProblem(interview.id);
+      addMessage({
+        role: "event",
+        content: `${data.finished.title}: ${data.finished.score}/100 · next difficulty: ${data.difficulty}`,
+      });
+      resetForNewProblem(data.problem);
+      applyTurn(data);
+    } catch (e) {
+      addMessage({ role: "event", content: e.message });
+    } finally {
+      setAction(null);
+      setChatLoading(false);
+    }
+  }
+
+  async function handleFinish() {
+    if (!isEnded && !window.confirm("Finish the interview and see your report?")) return;
+    setAction("finish");
+    try {
+      setReport(await endInterview(interview.id));
+    } catch (e) {
+      addMessage({ role: "event", content: e.message });
+    } finally {
+      setAction(null);
+    }
+  }
+
+  async function handleViewReport() {
+    try {
+      setReport(await getReport(interview.id));
+    } catch (e) {
+      addMessage({ role: "event", content: e.message });
     }
   }
 
@@ -101,6 +171,7 @@ export default function InterviewRoom({ interview, onEnd }) {
       const label = LANGUAGES.find((l) => l.id === language)?.label ?? language;
       const status = STATUS[data.result.status]?.label ?? data.result.status;
       addMessage({ role: "event", content: `Submitted ${label}: ${status} (${data.result.passed}/${data.result.total})` });
+      if (data.result.status === "accepted") setSolved(true);
       applyTurn(data);
     } catch (e) {
       setResult(errorResult(e));
@@ -111,28 +182,47 @@ export default function InterviewRoom({ interview, onEnd }) {
   }
 
   const isEnded = stage === "end";
+  const anyBusy = chatLoading || busy !== null || action !== null;
+
+  if (report) {
+    return <ReportView report={report} onNew={onEnd} />;
+  }
 
   const header = (
     <div className="flex items-center justify-between px-5 py-2.5 border-b border-gray-200 bg-white">
       <div>
         <h1 className="text-base font-semibold text-gray-900">AI Interview</h1>
         <p className="text-xs text-gray-500">
-          {interview.language} · {interview.difficulty} · {interview.duration} min
+          {interview.language} · {difficulty} · {interview.duration} min
         </p>
       </div>
       <div className="flex items-center gap-3">
         <span className={`text-xs font-medium px-3 py-1 rounded-full capitalize ${STAGE_COLORS[stage] || "bg-gray-100"}`}>
           {stage.replace("_", " ")}
         </span>
-        <button onClick={onEnd} className="text-sm text-gray-400 hover:text-gray-700">
-          ✕ End
+        {problem && !isEnded && (
+          <button
+            onClick={handleNext}
+            disabled={anyBusy}
+            className="text-sm px-3 py-1 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
+            title="Score this problem and get the next one"
+          >
+            {action === "next" ? "Loading…" : "Next problem →"}
+          </button>
+        )}
+        <button
+          onClick={handleFinish}
+          disabled={anyBusy}
+          className="text-sm px-3 py-1 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-40"
+        >
+          {action === "finish" ? "Scoring…" : isEnded ? "View report" : "Finish"}
         </button>
       </div>
     </div>
   );
 
   const chat = (
-    <ChatPanel messages={messages} loading={chatLoading} isEnded={isEnded} onSend={handleSend} onEnd={onEnd} />
+    <ChatPanel messages={messages} loading={chatLoading} isEnded={isEnded} onSend={handleSend} onReport={handleViewReport} />
   );
 
   // Before a problem is on the table, the chat gets the whole screen.
@@ -152,7 +242,13 @@ export default function InterviewRoom({ interview, onEnd }) {
         {/* Left: problem statement on top, chat below */}
         <div className="w-[42%] min-w-[340px] flex flex-col border-r border-gray-200">
           <div className="max-h-[45%] overflow-y-auto border-b border-gray-200">
-            <ProblemPanel problem={problem} />
+            <ProblemPanel
+              problem={problem}
+              hintsUsed={hintsUsed}
+              onHint={handleHint}
+              hintBusy={action === "hint"}
+              hintDisabled={solved || isEnded || anyBusy}
+            />
           </div>
           <div className="flex-1 min-h-0">{chat}</div>
         </div>

@@ -41,3 +41,22 @@ export function runCode(interviewId, language, code) {
 export function submitCode(interviewId, language, code) {
   return request(`/interviews/${interviewId}/submit`, { method: "POST", body: { language, code } });
 }
+
+// Hint agent: the next pre-written hint. Returns { level, total, text }.
+export function getHint(interviewId) {
+  return request(`/interviews/${interviewId}/hint`, { method: "POST" });
+}
+
+// Scores the current problem and moves on. Returns { reply, stage, difficulty, problem, finished }.
+export function nextProblem(interviewId) {
+  return request(`/interviews/${interviewId}/next`, { method: "POST" });
+}
+
+// Ends the interview now. Returns the final report.
+export function endInterview(interviewId) {
+  return request(`/interviews/${interviewId}/end`, { method: "POST" });
+}
+
+export function getReport(interviewId) {
+  return request(`/interviews/${interviewId}/report`);
+}

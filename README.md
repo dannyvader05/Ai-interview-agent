@@ -4,7 +4,7 @@ A full-stack, agentic AI platform that conducts realistic technical coding inter
 
 Built as a production-style agentic AI application (multi-agent orchestration, RAG, adaptive logic), not a simple chatbot wrapper — see [Design Principles](#design-principles) below.
 
-> 🚧 **Status: In active development.** Phases 0–3 complete: LangGraph interviewer, Monaco editor, and sandboxed code execution in Python / C++ / Java. Next: Phase 4 (hints + adaptive difficulty).
+> 🚧 **Status: In active development.** Phases 0–4 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, and adaptive difficulty. Next: Phase 5 (RAG + long-term memory).
 
 ---
 
@@ -28,7 +28,7 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 | Frontend | React (Vite), Tailwind CSS |
 | Backend | FastAPI |
 | Agent orchestration | LangGraph, LangChain |
-| LLM | Google Gemini (`gemini-3.6-flash`) via `langchain-google-genai` |
+| LLM | Google Gemini (default `gemini-3.8-flash`, set `GEMINI_MODEL` to change) via `langchain-google-genai` |
 | Database | PostgreSQL + SQLAlchemy |
 | Sandbox | Docker container per run (no network, capped memory/CPU, read-only FS, non-root) |
 | Code editor | Monaco Editor (`@monaco-editor/react`) |
@@ -45,12 +45,14 @@ ai-interview-agent/
 │   ├── agent/                # LangGraph: state, nodes (router, question generator,
 │   │                         #   interviewer, code evaluator), graph
 │   ├── executor/             # Code executor tool: drivers per language, Docker sandbox, judge
-│   ├── tests/                # Executor tests + reference solutions
+│   ├── scoring/              # Performance Evaluator + Difficulty Manager (pure Python, no LLM)
+│   ├── tests/                # Executor + scoring tests, reference solutions
 │   ├── problem_bank.py       # Problem DB tool (pick, record, public view)
+│   ├── hints.py              # Hint agent: 3 progressive pre-written hints per problem
 │   ├── database.py           # SQLAlchemy engine/session setup
 │   ├── models.py             # User, Problem, Interview, InterviewQuestion, Submission
 │   ├── migrate.py            # Idempotent dev migrations
-│   ├── seed_data.json        # 15 problems with signatures + sample and hidden tests
+│   ├── seed_data.json        # 15 problems: signatures, sample + hidden tests, hints
 │   ├── seed_db.py            # Upserts seed_data.json into the DB
 │   ├── main.py               # FastAPI app and routes
 │   └── .env                  # DATABASE_URL, GOOGLE_API_KEY (not committed)
@@ -59,6 +61,7 @@ ai-interview-agent/
 │   ├── InterviewSetup.jsx    # Interview configuration form
 │   ├── InterviewRoom.jsx     # Interview state + split layout
 │   ├── ChatPanel.jsx, ProblemPanel.jsx, CodeEditor.jsx, ResultsPanel.jsx
+│   ├── ReportView.jsx        # Final report: overall, per-topic, per-question scores
 │   └── App.jsx
 └── docker-compose.yml        # PostgreSQL container
 ```
@@ -84,6 +87,7 @@ Create `backend/.env`:
 ```
 DATABASE_URL=postgresql://interview_admin:devpassword@localhost:5432/interview_agent
 GOOGLE_API_KEY=your_gemini_api_key_here
+# Optional: GEMINI_MODEL=gemini-2.5-flash   (default gemini-3.8-flash)
 ```
 
 Start Postgres (from repo root):
@@ -99,7 +103,7 @@ python seed_db.py
 python -m executor.setup   # python:3.12-slim, gcc:14, eclipse-temurin:21-jdk
 ```
 
-Run the executor tests (Docker must be running):
+Run the tests (executor tests need Docker; the SQL stats test needs Postgres):
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
@@ -129,7 +133,7 @@ App available at `http://localhost:5173`.
 | 1 — Foundation | ✅ Done | DB schema, seed data, FastAPI routes, React interview setup flow |
 | 2 — Agentic Core | ✅ Done | LangGraph: Interview Manager, Question Generator, Interviewer Agent |
 | 3 — Code Editor + Execution | ✅ Done | Monaco editor, Docker sandbox (Python/C++/Java), deterministic judge, Code Evaluation agent |
-| 4 — Adaptive Difficulty | ⏳ Planned | Hint agent, performance scoring, difficulty adjustment |
+| 4 — Adaptive Difficulty | ✅ Done | Hint agent (3 levels), Performance Evaluator (per-question + per-topic scores), Difficulty Manager, final report |
 | 5 — RAG + Memory | ⏳ Planned | Vector DB of interview concepts, long-term candidate memory |
 | 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
 | 7 — MCP (stretch) | ⏳ Deferred | Expose tools via MCP |

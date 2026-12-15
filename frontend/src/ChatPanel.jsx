@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 // Presentational chat: renders messages and an input box. All state about the
 // interview itself lives in InterviewRoom; this only owns the draft text.
-export default function ChatPanel({ messages, loading, isEnded, onSend, onEnd }) {
+export default function ChatPanel({ messages, loading, isEnded, onSend, onReport }) {
   const [input, setInput] = useState("");
   const bottomRef = useRef(null);
 
@@ -43,8 +43,8 @@ export default function ChatPanel({ messages, loading, isEnded, onSend, onEnd })
         {isEnded ? (
           <div className="text-center text-sm text-gray-500 py-2">
             Interview complete.{" "}
-            <button onClick={onEnd} className="text-blue-600 hover:underline">
-              Start a new one
+            <button onClick={onReport} className="text-blue-600 hover:underline">
+              View your report
             </button>
           </div>
         ) : (
@@ -78,6 +78,16 @@ function Message({ msg }) {
     return (
       <div className="flex justify-center">
         <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-3 py-1">{msg.content}</span>
+      </div>
+    );
+  }
+  // "hint" = a pre-written hint from the Hint agent (not an LLM reply).
+  if (msg.role === "hint") {
+    return (
+      <div className="flex justify-start">
+        <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm leading-relaxed whitespace-pre-wrap bg-amber-50 text-amber-900 border border-amber-200">
+          {msg.content}
+        </div>
       </div>
     );
   }

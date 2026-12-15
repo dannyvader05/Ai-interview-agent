@@ -7,8 +7,9 @@ const DIFFICULTY_COLORS = {
 };
 
 // Shows the problem statement and the sample tests. Hidden tests never reach the
-// browser: the backend's public view strips them.
-export default function ProblemPanel({ problem }) {
+// browser: the backend's public view strips them. Hints arrive one at a time via onHint.
+export default function ProblemPanel({ problem, hintsUsed, onHint, hintBusy, hintDisabled }) {
+  const hintsLeft = problem.hints_available - hintsUsed;
   return (
     <div className="px-5 py-4 space-y-3 text-sm text-gray-800">
       <div className="flex items-center gap-2">
@@ -16,6 +17,16 @@ export default function ProblemPanel({ problem }) {
         <span className={`text-xs px-2 py-0.5 rounded-full capitalize ${DIFFICULTY_COLORS[problem.difficulty] || "bg-gray-100"}`}>
           {problem.difficulty}
         </span>
+        {problem.hints_available > 0 && (
+          <button
+            onClick={onHint}
+            disabled={hintDisabled || hintBusy || hintsLeft <= 0}
+            className="ml-auto text-xs px-2.5 py-1 rounded-md border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-40"
+            title="Each hint lowers your score for this problem"
+          >
+            {hintBusy ? "…" : hintsLeft > 0 ? `Hint (${hintsUsed}/${problem.hints_available})` : "No hints left"}
+          </button>
+        )}
       </div>
 
       <p className="leading-relaxed whitespace-pre-wrap">{problem.description}</p>
