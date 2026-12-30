@@ -60,3 +60,8 @@ export function endInterview(interviewId) {
 export function getReport(interviewId) {
   return request(`/interviews/${interviewId}/report`);
 }
+
+// Long-term memory: per-topic averages, weak/strong topics, typical mistakes.
+export function getProfile(userId) {
+  return request(`/users/${userId}/profile`);
+}

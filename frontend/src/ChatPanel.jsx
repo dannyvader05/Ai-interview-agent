@@ -100,6 +100,11 @@ function Message({ msg }) {
         } ${msg.error ? "bg-red-50 text-red-700" : ""}`}
       >
         {msg.content}
+        {msg.sources && (
+          <p className="mt-2 pt-2 border-t border-gray-200 text-xs text-gray-500">
+            Based on: {msg.sources.map((s) => s.title).join(" · ")}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,9 +1,13 @@
-import { useState } from "react";
-import { createInterview } from "./api";
+import { useEffect, useState } from "react";
+import { createInterview, getProfile } from "./api";
+import ProfileCard from "./ProfileCard";
+
+// The frontend has no users yet; every interview belongs to user 1.
+const USER_ID = 1;
 
 const ALL_TOPICS = [
-  "arrays", "hashing", "strings", "stack", "linked_list",
-  "trees", "graphs", "dynamic_programming", "binary_search", "sorting",
+  "arrays", "hashing", "strings", "stack", "linked_list", "trees", "graphs", "bfs", "dfs",
+  "dynamic_programming", "binary_search", "sorting", "two_pointers", "topological_sort", "design",
 ];
 
 export default function InterviewSetup({ onStart }) {
@@ -12,6 +16,12 @@ export default function InterviewSetup({ onStart }) {
   const [duration, setDuration] = useState(30);
   const [topics, setTopics] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => {
+    // Best effort: the form works without a profile.
+    getProfile(USER_ID).then(setProfile).catch(() => setProfile(null));
+  }, []);
 
   function toggleTopic(topic) {
     setTopics((prev) =>
@@ -21,7 +31,7 @@ export default function InterviewSetup({ onStart }) {
 
   async function handleStart() {
     setLoading(true);
-    const interview = await createInterview({ user_id: 1, language, difficulty, duration, topics });
+    const interview = await createInterview({ user_id: USER_ID, language, difficulty, duration, topics });
     setLoading(false);
     onStart(interview);
   }
@@ -31,6 +41,11 @@ export default function InterviewSetup({ onStart }) {
       <div className="bg-white rounded-2xl shadow-sm border p-8 w-full max-w-md">
         <h1 className="text-2xl font-bold mb-1">Start Interview</h1>
         <p className="text-sm text-gray-500 mb-6">Configure your session and begin</p>
+
+        <ProfileCard
+          profile={profile}
+          onPracticeWeak={() => setTopics(profile.weak_topics.filter((t) => ALL_TOPICS.includes(t)))}
+        />
 
         <label className="block text-sm font-medium mb-1">Language</label>
         <select
@@ -74,7 +89,7 @@ export default function InterviewSetup({ onStart }) {
                   : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"
               }`}
             >
-              {t.replace("_", " ")}
+              {t.replace(/_/g, " ")}
             </button>
           ))}
         </div>

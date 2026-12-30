@@ -40,6 +40,8 @@ export default function InterviewRoom({ interview, onEnd }) {
 
   // React StrictMode runs effects twice in dev; the ref makes sure /start is called once.
   const started = useRef(false);
+  // Retrieved notes (RAG) are shown under the first reply that used them, not on every turn.
+  const lastKnowledgeKey = useRef(null);
 
   useEffect(() => {
     if (started.current) return;
@@ -57,9 +59,11 @@ export default function InterviewRoom({ interview, onEnd }) {
     setMessages((prev) => [...prev, msg]);
   }
 
-  // Every interviewer turn returns { reply, stage, difficulty, problem }.
+  // Every interviewer turn returns { reply, stage, difficulty, problem, knowledge }.
   function applyTurn(data) {
-    addMessage({ role: "ai", content: data.reply });
+    const fresh = data.knowledge && data.knowledge.key !== lastKnowledgeKey.current;
+    if (fresh) lastKnowledgeKey.current = data.knowledge.key;
+    addMessage({ role: "ai", content: data.reply, sources: fresh ? data.knowledge.sources : undefined });
     setStage(data.stage);
     if (data.difficulty) setDifficulty(data.difficulty);
     if (data.problem) {

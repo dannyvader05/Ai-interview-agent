@@ -4,7 +4,7 @@ A full-stack, agentic AI platform that conducts realistic technical coding inter
 
 Built as a production-style agentic AI application (multi-agent orchestration, RAG, adaptive logic), not a simple chatbot wrapper — see [Design Principles](#design-principles) below.
 
-> 🚧 **Status: In active development.** Phases 0–4 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, and adaptive difficulty. Next: Phase 5 (RAG + long-term memory).
+> 🚧 **Status: In active development.** Phases 0–4 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, adaptive difficulty, RAG-driven follow-up questions (pgvector) and long-term candidate memory. Next: Phase 6 (streaming, tracing, deployment).
 
 ---
 
@@ -29,10 +29,10 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 | Backend | FastAPI |
 | Agent orchestration | LangGraph, LangChain |
 | LLM | Google Gemini (default `gemini-3.8-flash`, set `GEMINI_MODEL` to change) via `langchain-google-genai` |
-| Database | PostgreSQL + SQLAlchemy |
+| Database | PostgreSQL 16 + SQLAlchemy (`pgvector/pgvector:pg16` image) |
 | Sandbox | Docker container per run (no network, capped memory/CPU, read-only FS, non-root) |
 | Code editor | Monaco Editor (`@monaco-editor/react`) |
-| Vector DB (planned) | pgvector / Chroma |
+| Vector search | pgvector (HNSW, cosine) + Gemini embeddings (`gemini-embedding-001`, 768-d) |
 | Observability (planned) | LangSmith / Langfuse |
 
 ---
@@ -46,6 +46,9 @@ ai-interview-agent/
 │   │                         #   interviewer, code evaluator), graph
 │   ├── executor/             # Code executor tool: drivers per language, Docker sandbox, judge
 │   ├── scoring/              # Performance Evaluator + Difficulty Manager (pure Python, no LLM)
+│   ├── rag/                  # Embeddings, knowledge indexer, retriever tool
+│   ├── knowledge_base.json   # 33 interview concept / pattern / pitfall notes with follow-up questions
+│   ├── memory.py             # Long-term candidate memory (SQL over past interviews)
 │   ├── tests/                # Executor + scoring tests, reference solutions
 │   ├── problem_bank.py       # Problem DB tool (pick, record, public view)
 │   ├── hints.py              # Hint agent: 3 progressive pre-written hints per problem
@@ -62,8 +65,9 @@ ai-interview-agent/
 │   ├── InterviewRoom.jsx     # Interview state + split layout
 │   ├── ChatPanel.jsx, ProblemPanel.jsx, CodeEditor.jsx, ResultsPanel.jsx
 │   ├── ReportView.jsx        # Final report: overall, per-topic, per-question scores
+│   ├── ProfileCard.jsx       # "Your history": weak/strong topics, common mistakes
 │   └── App.jsx
-└── docker-compose.yml        # PostgreSQL container
+└── docker-compose.yml        # PostgreSQL + pgvector container
 ```
 
 ---
@@ -95,11 +99,12 @@ Start Postgres (from repo root):
 docker compose up -d
 ```
 
-Create tables, seed data, and pull the sandbox images:
+Create tables, seed data, index the knowledge base, and pull the sandbox images:
 ```bash
 cd backend
 python migrate.py
 python seed_db.py
+python -m rag.index        # embeds knowledge_base.json into pgvector (re-run after editing it)
 python -m executor.setup   # python:3.12-slim, gcc:14, eclipse-temurin:21-jdk
 ```
 
@@ -134,7 +139,7 @@ App available at `http://localhost:5173`.
 | 2 — Agentic Core | ✅ Done | LangGraph: Interview Manager, Question Generator, Interviewer Agent |
 | 3 — Code Editor + Execution | ✅ Done | Monaco editor, Docker sandbox (Python/C++/Java), deterministic judge, Code Evaluation agent |
 | 4 — Adaptive Difficulty | ✅ Done | Hint agent (3 levels), Performance Evaluator (per-question + per-topic scores), Difficulty Manager, final report |
-| 5 — RAG + Memory | ⏳ Planned | Vector DB of interview concepts, long-term candidate memory |
+| 5 — RAG + Memory | ✅ Done | pgvector knowledge base that drives probing and follow-up questions; long-term memory (weak/strong topics, solved problems, typical mistakes) |
 | 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
 | 7 — MCP (stretch) | ⏳ Deferred | Expose tools via MCP |
 
