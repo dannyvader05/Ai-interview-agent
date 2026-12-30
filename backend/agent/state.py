@@ -29,3 +29,10 @@ class InterviewState(TypedDict):
     # pending_next is set by POST /next for exactly one graph run: it routes the graph
     # to the difficulty_manager node with the finished question's score.
     pending_next: dict | None
+    # Phase 5
+    # memory: compact long-term profile (weak/strong topics, solved problems, typical
+    # mistakes) loaded once at /start from past interviews. None for a new candidate.
+    memory: dict | None
+    # knowledge: notes retrieved for the current problem + phase, with the cache key
+    # "problem_id:phase" so retrieval runs once per phase, not on every turn.
+    knowledge: dict | None

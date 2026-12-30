@@ -3,6 +3,7 @@ from typing import Literal
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
+from rag import build_query, retrieval_phase, retrieve
 from scoring import next_difficulty
 
 from .state import InterviewState
@@ -17,6 +18,16 @@ class StageDecision(BaseModel):
     stage: Literal["intro", "problem", "discussion", "coding", "follow_up", "wrap_up", "end"] = Field(
         description="The stage the interview should be in after this message"
     )
+
+
+def clamp_stage(current: str, proposed: str) -> str:
+    """
+    The LLM proposes a stage; code enforces the rules it was told: never go backwards,
+    never skip a stage. A jump like intro → discussion becomes intro → problem, so the
+    problem stage (and with it the question generator) can't be skipped.
+    """
+    i, j = STAGE_ORDER.index(current), STAGE_ORDER.index(proposed)
+    return STAGE_ORDER[min(max(i, j), i + 1)]
 
 
 # --- Node factories (closures so nodes stay pure functions) ---
@@ -51,7 +62,7 @@ Rules for advancing:
 Look at the conversation and return the correct stage."""
 
         result = routing_llm.invoke([SystemMessage(content=system)] + state["messages"])
-        return {"stage": result.stage}
+        return {"stage": clamp_stage(current, result.stage)}
 
     return stage_router
 
@@ -66,8 +77,13 @@ def make_question_generator(db_session_factory):
 
         db = db_session_factory()
         try:
+            memory = state.get("memory") or {}
+            # Long-term memory: with no topics chosen, lean towards the candidate's weak
+            # topics, and prefer problems they haven't solved in a past interview.
+            topics = state["topics"] or memory.get("weak_topics", [])
             problem = problem_bank.pick_problem(
-                db, state["difficulty"], state["topics"], state["asked_problem_ids"]
+                db, state["difficulty"], topics, state["asked_problem_ids"],
+                seen_ids=memory.get("solved_problem_ids", []),
             )
             if problem is None:
                 # Every problem has been asked: nothing left to present, so wrap up.
@@ -92,19 +108,62 @@ def make_question_generator(db_session_factory):
     return question_generator
 
 
-def make_interviewer(llm):
-    """
-    The core interviewer LLM node.
-    Receives the full state so it knows the stage, problem, language, etc.
-    Never reveals the solution — that is a hard rule in the system prompt.
-    """
-    def interviewer(state: InterviewState) -> dict:
-        stage = state["stage"]
-        problem = state.get("current_problem")
+def memory_section(memory: dict | None) -> str:
+    """Long-term memory, as the interviewer sees it. Empty for a new candidate."""
+    if not memory:
+        return ""
+    lines = [f"\nCandidate history (from {memory['interviews']} past interview(s), computed from their results):"]
+    if memory.get("weak_topics"):
+        lines.append(f"- Weak topics: {', '.join(memory['weak_topics'])}")
+    if memory.get("strong_topics"):
+        lines.append(f"- Strong topics: {', '.join(memory['strong_topics'])}")
+    if memory.get("mistakes"):
+        lines.append("- Typical mistakes: " + "; ".join(f"{m['label']} x{m['count']}" for m in memory["mistakes"]))
+    if memory.get("avg_hints_per_question") is not None:
+        lines.append(f"- Hints per problem on average: {memory['avg_hints_per_question']}")
+    lines.append(
+        "Use this to target your questions: probe their weak topics and typical mistakes "
+        "(e.g. if they often miss cases, ask for edge cases before they submit). "
+        "Don't recite scores; mention their history only briefly and kindly, if at all."
+    )
+    return "\n".join(lines) + "\n"
 
-        problem_section = ""
-        if problem:
-            problem_section = f"""
+
+def knowledge_section(knowledge: dict | None, stage: str) -> str:
+    """
+    Retrieved notes (RAG). In discussion/coding they guide probing questions; in
+    follow_up they are the bank the follow-up question must come from.
+    """
+    if not knowledge or not knowledge.get("docs"):
+        return ""
+    notes = "\n".join(
+        f"- [{d['title']}] {d['body']}\n  Possible questions: " + " | ".join(d["follow_ups"])
+        for d in knowledge["docs"]
+    )
+    if knowledge["phase"] == "follow_up" and stage in ("follow_up", "wrap_up"):
+        instruction = (
+            "FOLLOW-UP BANK (retrieved for this problem and this candidate). When you ask a "
+            "follow-up, choose ONE question from this bank or adapt one to their code. Prefer "
+            "questions that hit their weak topics or typical mistakes, and don't repeat one "
+            "already asked in this conversation."
+        )
+    else:
+        instruction = (
+            "REFERENCE NOTES (retrieved for this problem). Use them to pick sharp questions "
+            "about edge cases, pitfalls and complexity. They may describe the intended "
+            "approach: NEVER reveal it or read the notes out."
+        )
+    return f"\n{instruction}\n{notes}\n"
+
+
+def interviewer_prompt(state: InterviewState) -> str:
+    """The interviewer's system prompt, built from state. A plain function so tests can check it."""
+    stage = state["stage"]
+    problem = state.get("current_problem")
+
+    problem_section = ""
+    if problem:
+        problem_section = f"""
 ---
 Active Problem: {problem['title']} ({problem['difficulty']})
 Description: {problem['description']}
@@ -113,22 +172,22 @@ Expected complexity: {problem.get('expected_complexity', 'N/A')}
 Topics: {', '.join(problem.get('topics', []))}
 ---"""
 
-        last = state.get("last_submission")
-        code_section = "\nLatest code result: none yet."
-        if last:
-            code_section = (
-                f"\nLatest code result: {last['kind']} in {last['language']}: "
-                f"{last['status']}, {last['passed']}/{last['total']} tests passed."
-            )
+    last = state.get("last_submission")
+    code_section = "\nLatest code result: none yet."
+    if last:
+        code_section = (
+            f"\nLatest code result: {last['kind']} in {last['language']}: "
+            f"{last['status']}, {last['passed']}/{last['total']} tests passed."
+        )
 
-        system = f"""You are a friendly but rigorous technical interviewer at a top tech company.
+    return f"""You are a friendly but rigorous technical interviewer at a top tech company.
 
 Interview settings:
 - Language: {state['language']}
 - Difficulty: {state['difficulty']}
 - Duration: {state['duration']} minutes
 - Hints used on this problem: {state.get('problem_hints', 0)} of 3
-{problem_section}
+{problem_section}{memory_section(state.get("memory"))}{knowledge_section(state.get("knowledge"), stage)}
 Current stage: {stage}
 
 The candidate has a code editor next to this chat. "Run" checks their code against the
@@ -141,7 +200,7 @@ There is also a "Hint" button: it gives pre-written hints (they appear in this c
 it, but never give away more than the hints already shown.
 
 How to behave at each stage:
-- intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational.
+- intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational. Do NOT present a problem yet, even if they ask: the system hands you one in the next stage.
 - problem: Present the active problem clearly (the full statement and examples are also shown in a panel beside the chat). Ask what their initial approach would be. Do NOT show any solution or pseudocode.
 - discussion: Probe deeper — ask about edge cases, time/space complexity, and alternative approaches. Push them to think harder.
 - coding: Ask them to write the code in the editor and Run / Submit it. Ask clarifying questions. If they're stuck ask a guiding question — do NOT write the code for them.
@@ -152,12 +211,51 @@ How to behave at each stage:
 ABSOLUTE RULES:
 1. NEVER reveal the solution or write the full solution code.
 2. NEVER skip the current stage's purpose.
-3. Act like a real human interviewer — be concise, ask one question at a time."""
+3. Act like a real human interviewer — be concise, ask one question at a time.
+4. Only ever discuss the Active Problem shown above. If no Active Problem is shown, do not
+   make one up."""
 
-        response = llm.invoke([SystemMessage(content=system)] + state["messages"])
+
+
+def make_interviewer(llm):
+    """
+    The core interviewer LLM node.
+    Receives the full state so it knows the stage, problem, language, etc.
+    Never reveals the solution — that is a hard rule in the system prompt.
+    """
+    def interviewer(state: InterviewState) -> dict:
+        response = llm.invoke([SystemMessage(content=interviewer_prompt(state))] + state["messages"])
         return {"messages": [response]}
 
     return interviewer
+
+
+def make_knowledge_retriever(db_session_factory, retrieve_fn=retrieve):
+    """
+    RAG node, runs before the interviewer. No LLM: builds a query from state
+    (problem, latest result, long-term memory), runs the retriever tool, caches the
+    docs in state per problem + phase so later turns in the same phase reuse them.
+    """
+    def knowledge_retriever(state: InterviewState) -> dict:
+        problem = state.get("current_problem")
+        phase = retrieval_phase(state["stage"])
+        if problem is None or phase is None:
+            return {}
+        key = f"{problem['id']}:{phase}"
+        if (state.get("knowledge") or {}).get("key") == key:
+            return {}  # already retrieved for this problem and phase
+
+        memory = state.get("memory")
+        query = build_query(problem, phase, state.get("last_submission"), memory)
+        topics = list({*problem.get("topics", []), *((memory or {}).get("weak_topics", []))})
+        db = db_session_factory()
+        try:
+            docs, method = retrieve_fn(db, query, topics)
+        finally:
+            db.close()
+        return {"knowledge": {"key": key, "phase": phase, "method": method, "docs": docs}}
+
+    return knowledge_retriever
 
 
 def stage_after_submission(stage: str, status: str) -> str:
@@ -243,6 +341,7 @@ def make_difficulty_manager():
             "problem_hints": 0,
             "last_submission": None,
             "pending_next": None,
+            "knowledge": None,
         }
 
     return difficulty_manager

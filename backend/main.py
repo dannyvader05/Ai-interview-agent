@@ -16,7 +16,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 import hints
+import memory
 import problem_bank
+import rag
 import scoring
 from agent.graph import build_graph
 from agent.submission_report import build_report, compact
@@ -113,6 +115,19 @@ def _turn_response(db: Session, state: dict) -> dict:
         "stage": state["stage"],
         "difficulty": state["difficulty"],  # can change after each problem (Difficulty Manager)
         "problem": _problem_view(db, state),
+        "knowledge": _knowledge_view(state.get("knowledge")),
+    }
+
+
+def _knowledge_view(knowledge: dict | None) -> dict | None:
+    """Which retrieved notes the interviewer had this turn (titles only: the bodies may give the approach away)."""
+    if not knowledge or not knowledge.get("docs"):
+        return None
+    return {
+        "key": knowledge["key"],
+        "phase": knowledge["phase"],
+        "method": knowledge["method"],
+        "sources": [{"id": d["id"], "title": d["title"], "kind": d["kind"]} for d in knowledge["docs"]],
     }
 
 
@@ -237,6 +252,9 @@ def start_interview(interview_id: int, db: Session = Depends(get_db)):
     if existing.get("messages"):
         return _turn_response(db, existing)
 
+    # Long-term memory: what past interviews say about this candidate (SQL, no LLM).
+    profile = memory.get_profile(db, interview.user_id, exclude_interview_id=interview_id)
+
     # Seed state + a silent system trigger so the interviewer says hello first.
     initial_state = {
         "interview_id": interview_id,
@@ -253,6 +271,8 @@ def start_interview(interview_id: int, db: Session = Depends(get_db)):
         "last_submission": None,
         "problem_hints": 0,
         "pending_next": None,
+        "memory": memory.for_state(profile),
+        "knowledge": None,
     }
 
     result = graph.invoke(initial_state, config=_config(interview_id))
@@ -377,3 +397,17 @@ def end_interview(interview_id: int, db: Session = Depends(get_db)):
 def get_report(interview_id: int, db: Session = Depends(get_db)):
     """Performance report: per-question and per-topic scores. Live while in progress."""
     return scoring.interview_report(db, _get_interview(db, interview_id))
+
+
+@app.get("/users/{user_id}/profile")
+def get_profile(user_id: int, db: Session = Depends(get_db)):
+    """Long-term memory: per-topic averages, weak/strong topics, solved problems, typical mistakes."""
+    return memory.get_profile(db, user_id)
+
+
+@app.get("/knowledge/search")
+def search_knowledge(q: str, topics: str = "", k: int = 3, db: Session = Depends(get_db)):
+    """Debug view of the retriever tool: /knowledge/search?q=...&topics=graphs,bfs"""
+    topic_list = [t for t in topics.split(",") if t]
+    docs, method = rag.retrieve(db, q, topic_list, k=max(1, min(k, 10)))
+    return {"method": method, "docs": docs}
