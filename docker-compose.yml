@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:16
+    # pgvector image = Postgres 16 + the vector extension (Phase 5 RAG). Same data volume.
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: interview_admin
       POSTGRES_PASSWORD: devpassword

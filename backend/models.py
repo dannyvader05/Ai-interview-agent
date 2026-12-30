@@ -1,3 +1,4 @@
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY  # Postgres ARRAY, not generic: it has .overlap() (&&)
 from sqlalchemy.sql import func
@@ -82,3 +83,23 @@ class Submission(Base):
     memory_kb = Column(Integer, nullable=True)
     result = Column(JSON, nullable=False)        # full EvaluationResult (per-test detail)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+EMBEDDING_DIM = 768  # gemini-embedding-001 truncated to 768 (Matryoshka); keeps the HNSW index small
+
+
+class KnowledgeDoc(Base):
+    """
+    Phase 5 RAG: one interview concept / pattern / pitfall note from knowledge_base.json,
+    with its embedding. Written only by `python -m rag.index`.
+    """
+    __tablename__ = "knowledge_docs"
+
+    id = Column(String, primary_key=True)          # slug, e.g. "binary-search-invariants"
+    title = Column(String, nullable=False)
+    kind = Column(String, nullable=False)          # pattern | concept | pitfall
+    topics = Column(ARRAY(String), nullable=False, default=list)
+    body = Column(Text, nullable=False)
+    follow_ups = Column(JSON, nullable=False)      # questions the interviewer can adapt
+    content_hash = Column(String, nullable=False)  # re-embed only when the text changes
+    embedding = Column(Vector(EMBEDDING_DIM), nullable=True)

@@ -31,6 +31,7 @@ langsmith==0.12.1
 orjson==3.12.0
 ormsgpack==1.12.2
 packaging==26.3
+pgvector==0.5.1
 psycopg2-binary==2.9.12
 pyasn1==0.6.4
 pyasn1_modules==0.4.2

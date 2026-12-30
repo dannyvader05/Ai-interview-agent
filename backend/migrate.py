@@ -23,7 +23,17 @@ ALTERS = [
     "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ",
     "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION",
     "ALTER TABLE interview_questions ADD COLUMN IF NOT EXISTS score_breakdown JSON",
+    # Phase 5: approximate nearest-neighbour index for cosine distance (<=>)
+    "CREATE INDEX IF NOT EXISTS knowledge_docs_embedding_hnsw ON knowledge_docs "
+    "USING hnsw (embedding vector_cosine_ops)",
+    # Long-term memory queries filter by user
+    "CREATE INDEX IF NOT EXISTS interviews_user_id ON interviews (user_id)",
 ]
+
+# Phase 5: the pgvector extension must exist before create_all makes a vector column.
+# (Needs the pgvector/pgvector:pg16 image from docker-compose.yml.)
+with engine.begin() as conn:
+    conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
 # New tables first (no-op for tables that exist), then columns added to old tables.
 Base.metadata.create_all(bind=engine)

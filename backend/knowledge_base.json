@@ -1,0 +1,398 @@
+[
+  {
+    "id": "hash-map-complement",
+    "title": "Hash map lookup for complements",
+    "kind": "pattern",
+    "topics": ["arrays", "hashing"],
+    "body": "When a problem asks whether some pair of elements satisfies a relation (sum, difference, equality), store what you have seen so far in a hash map and ask the map for the partner of the current element. This trades O(n) extra space for turning an O(n^2) pair scan into one O(n) pass. Checking the map before inserting the current element is what stops an element from pairing with itself.",
+    "follow_ups": [
+      "If the array were sorted, could you solve it with O(1) extra space? What would that cost in time?",
+      "How would you return every pair that sums to the target, without duplicate pairs?",
+      "What changes if the numbers arrive as a stream and you can't keep them all in memory?"
+    ]
+  },
+  {
+    "id": "two-pointers-sorted",
+    "title": "Two pointers on sorted data",
+    "kind": "pattern",
+    "topics": ["arrays", "two_pointers", "sorting"],
+    "body": "On sorted input, a pointer at each end can search for pairs in O(n): if the current sum is too small, move the left pointer right; if too large, move the right pointer left. Each move discards a whole row of candidate pairs, which is why it is correct. If the input isn't sorted, sorting first costs O(n log n) and loses the original indices unless you carry them along.",
+    "follow_ups": [
+      "Why is it safe to discard the left element when the sum is too small?",
+      "How would you extend this to find all unique triplets that sum to zero, and what is the complexity?",
+      "If you sort to use two pointers, how do you still return the original indices?"
+    ]
+  },
+  {
+    "id": "sliding-window",
+    "title": "Sliding window",
+    "kind": "pattern",
+    "topics": ["arrays", "strings", "two_pointers"],
+    "body": "For questions about the best contiguous subarray or substring under a constraint, keep a window [left, right] and a summary of it (a sum, a count map). Extend right one step at a time; while the window breaks the constraint, shrink from the left. Each index enters and leaves once, so the whole scan is O(n). It only works when shrinking the window can restore the constraint, which fails for example with negative numbers in a sum.",
+    "follow_ups": [
+      "Why does the sliding window break if the array can contain negative numbers?",
+      "How would you find the longest substring with at most k distinct characters?",
+      "What is the time complexity, given the inner while loop?"
+    ]
+  },
+  {
+    "id": "prefix-sums",
+    "title": "Prefix sums",
+    "kind": "pattern",
+    "topics": ["arrays", "hashing"],
+    "body": "prefix[i] = sum of the first i elements makes any range sum prefix[r+1] - prefix[l] an O(1) lookup after O(n) setup. Combined with a hash map of prefix values seen so far, it counts subarrays with a given sum in O(n), and unlike a sliding window it handles negative numbers. The 2D version answers rectangle sums in a matrix.",
+    "follow_ups": [
+      "How would you count the subarrays that sum exactly to k when the array has negative numbers?",
+      "How do prefix sums extend to rectangle sums in a 2D grid?",
+      "What if the array is updated frequently between queries?"
+    ]
+  },
+  {
+    "id": "kadane",
+    "title": "Kadane's algorithm (best subarray ending here)",
+    "kind": "pattern",
+    "topics": ["arrays", "dynamic_programming"],
+    "body": "Maximum subarray is a one-dimensional DP: best_ending_here = max(x, best_ending_here + x), and the answer is the largest value it ever takes. Only the previous state is needed, so space is O(1). The key insight is that a negative running sum can never help a future subarray. Initialising the answer to 0 instead of the first element is a common bug when all numbers are negative.",
+    "follow_ups": [
+      "How would you also return the start and end index of the best subarray?",
+      "What changes if the array is circular, so a subarray may wrap around the end?",
+      "Can you solve it with divide and conquer, and how does that compare?"
+    ]
+  },
+  {
+    "id": "monotonic-stack",
+    "title": "Monotonic stack",
+    "kind": "pattern",
+    "topics": ["stack", "arrays"],
+    "body": "A stack kept in increasing or decreasing order answers 'next greater / next smaller element' for every index in O(n) total: each index is pushed and popped once. When a new element pops smaller ones, it is their answer. The same idea solves histogram rectangles and is one of the three standard approaches to trapping rain water.",
+    "follow_ups": [
+      "How would you find, for each day, how many days until a warmer temperature?",
+      "Why is the total work O(n) even though there is a loop inside a loop?",
+      "How could a stack-based approach compute trapped rain water, and how does it compare to two pointers?"
+    ]
+  },
+  {
+    "id": "bracket-stack",
+    "title": "Matching brackets with a stack",
+    "kind": "concept",
+    "topics": ["stack", "strings"],
+    "body": "Nested structures close in the reverse order they open, which is exactly last-in-first-out. Push openers; on a closer, the top of the stack must be the matching opener. Two easy-to-miss failures: a closer arriving when the stack is empty, and openers left on the stack at the end. With only one bracket type, a counter replaces the stack and space drops to O(1).",
+    "follow_ups": [
+      "With only one kind of bracket, can you do it in O(1) space?",
+      "How would you find the minimum number of brackets to remove to make the string valid?",
+      "How would you find the length of the longest valid parentheses substring?"
+    ]
+  },
+  {
+    "id": "binary-search-invariants",
+    "title": "Binary search invariants",
+    "kind": "pattern",
+    "topics": ["binary_search", "arrays"],
+    "body": "Binary search is correct when you can state the invariant: 'if the target exists, it is inside [lo, hi]'. With a closed range the loop runs while lo <= hi and updates lo = mid + 1 or hi = mid - 1; with a half-open range [lo, hi) it runs while lo < hi and sets hi = mid. Mixing the two conventions causes the classic bugs: missing a one-element range, or an infinite loop when lo never moves.",
+    "follow_ups": [
+      "How would you modify it to return the first occurrence of the target when there are duplicates?",
+      "How would you search a sorted array that has been rotated at an unknown pivot?",
+      "What is the invariant your loop maintains, and why does it terminate?"
+    ]
+  },
+  {
+    "id": "midpoint-overflow",
+    "title": "Integer overflow in the midpoint",
+    "kind": "pitfall",
+    "topics": ["binary_search"],
+    "body": "In C++ and Java, mid = (lo + hi) / 2 can overflow when lo and hi are both large 32-bit ints, giving a negative index. lo + (hi - lo) / 2 computes the same value without overflow. Python integers are arbitrary precision, so it can't happen there, but a candidate should know why the safer form exists. The same issue appears in any sum of two large ints, such as path weights.",
+    "follow_ups": [
+      "Why can (lo + hi) / 2 overflow in Java or C++, and how do you avoid it?",
+      "Does the same problem exist in Python? Why or why not?",
+      "Where else in your code could integer overflow appear for large inputs?"
+    ]
+  },
+  {
+    "id": "binary-search-on-answer",
+    "title": "Binary search on the answer",
+    "kind": "pattern",
+    "topics": ["binary_search"],
+    "body": "When a yes/no question 'can it be done with value x?' is monotonic in x (if x works, every larger x works), binary search over x instead of over an array. Examples: the minimum speed to finish within h hours, or the smallest capacity to ship packages in d days. The cost is O(log(range) * cost of one check).",
+    "follow_ups": [
+      "Can you think of a problem where you would binary search over possible answers instead of over an array?",
+      "What property must the check function have for this to be correct?",
+      "How would you compute the integer square root of n without a library call?"
+    ]
+  },
+  {
+    "id": "bfs-level-order",
+    "title": "Breadth-first search by levels",
+    "kind": "pattern",
+    "topics": ["trees", "bfs"],
+    "body": "BFS with a queue visits nodes in order of distance from the start. To separate levels, read the queue's size at the start of each round and pop exactly that many nodes. Time is O(n) and space is O(width of the widest level), which for a complete tree is about n/2. DFS that carries the depth as a parameter produces the same grouping using O(height) stack space instead.",
+    "follow_ups": [
+      "How would you return the levels in zigzag order, alternating left-to-right and right-to-left?",
+      "How would you return only the rightmost node of each level?",
+      "Could you produce the same output with DFS? What would the space complexity be?"
+    ]
+  },
+  {
+    "id": "tree-recursion-depth",
+    "title": "Recursion depth on skewed trees",
+    "kind": "pitfall",
+    "topics": ["trees", "dfs"],
+    "body": "Recursive tree code uses O(h) call stack, where h is the height. For a balanced tree that is O(log n), but a tree that is effectively a linked list has h = n. Python's default recursion limit is about 1000, so a skewed tree with 10^4 nodes crashes. An explicit stack or queue avoids this, and interviewers often ask for the space complexity including the call stack.",
+    "follow_ups": [
+      "What is the space complexity of your solution, counting the recursion stack?",
+      "What happens with your code on a tree that is a single long chain of 100,000 nodes?",
+      "How would you rewrite the traversal iteratively?"
+    ]
+  },
+  {
+    "id": "tree-serialization",
+    "title": "Serializing trees unambiguously",
+    "kind": "concept",
+    "topics": ["trees", "design"],
+    "body": "A preorder or level-order listing alone doesn't pin down a tree's shape; adding a marker for every null child makes it unambiguous and decodable in one pass. Preorder with null markers decodes naturally with a recursive reader; level order decodes with a queue. The output has about 2n + 1 tokens. For a binary search tree, null markers can be dropped entirely, because the BST ordering determines the shape from preorder alone.",
+    "follow_ups": [
+      "If the tree were a binary search tree, could you serialize it more compactly, without null markers?",
+      "How would you serialize an N-ary tree?",
+      "What would break if node values could contain your separator character?"
+    ]
+  },
+  {
+    "id": "grid-flood-fill",
+    "title": "Flood fill on grids",
+    "kind": "pattern",
+    "topics": ["graphs", "dfs", "bfs"],
+    "body": "A grid is a graph whose cells are nodes and whose 4 (or 8) neighbours are edges. Counting connected regions means scanning every cell and starting a DFS or BFS from each unvisited land cell, marking cells as you go so each is processed once: O(rows * cols) time. Mutating the input to mark visits saves memory but changes the caller's data, which is worth asking about. Recursive DFS can hit the recursion limit on a large all-land grid.",
+    "follow_ups": [
+      "How would you return the area of the largest island instead of the count?",
+      "If cells turn from water to land one at a time and you must report the island count after each, what would you use?",
+      "Is it acceptable to modify the input grid? What would you do if it isn't?"
+    ]
+  },
+  {
+    "id": "union-find",
+    "title": "Union-find (disjoint set union)",
+    "kind": "concept",
+    "topics": ["graphs"],
+    "body": "Union-find keeps a parent pointer per element; find follows pointers to a root, union links two roots. With path compression and union by rank, both operations are effectively O(1) amortised. It shines when connections are added over time and you repeatedly ask 'are these connected?' or 'how many components are there?', which is awkward to answer with repeated DFS.",
+    "follow_ups": [
+      "When would you choose union-find over DFS or BFS for connectivity?",
+      "What do path compression and union by rank each fix?",
+      "How would you detect a cycle in an undirected graph with union-find?"
+    ]
+  },
+  {
+    "id": "topological-sort",
+    "title": "Topological sort and Kahn's algorithm",
+    "kind": "pattern",
+    "topics": ["graphs", "topological_sort"],
+    "body": "In a directed graph of dependencies, a valid order exists if and only if there is no cycle. Kahn's algorithm repeatedly removes nodes with in-degree 0; if it removes fewer than all nodes, the rest sit on or behind a cycle. It runs in O(V + E). The removal order is itself a valid schedule, so the same code answers both 'is it possible?' and 'give me an order'.",
+    "follow_ups": [
+      "How would you return one valid order in which to take the courses?",
+      "If you can take any number of courses per semester, what is the minimum number of semesters?",
+      "How would you report which courses are part of a cycle?"
+    ]
+  },
+  {
+    "id": "dfs-cycle-colors",
+    "title": "Cycle detection with DFS colours",
+    "kind": "concept",
+    "topics": ["graphs", "dfs", "topological_sort"],
+    "body": "In a directed graph, DFS finds a cycle when it reaches a node that is still on the current path. Three states make this precise: unvisited, in progress (on the stack) and done. Reaching an in-progress node means a back edge, which means a cycle; reaching a done node is fine. Using only two states (visited or not) wrongly reports cycles in diamond-shaped graphs.",
+    "follow_ups": [
+      "Why are two colours (visited or not) not enough for a directed graph?",
+      "Compare the DFS approach with Kahn's algorithm. When would you prefer each?",
+      "How deep can the recursion go, and is that a risk for the given constraints?"
+    ]
+  },
+  {
+    "id": "dijkstra",
+    "title": "Dijkstra's shortest paths",
+    "kind": "pattern",
+    "topics": ["graphs", "shortest_path"],
+    "body": "With non-negative edge weights, the unsettled node with the smallest tentative distance is final, which is what Dijkstra exploits with a min-heap. 'Lazy deletion' pushes duplicate entries and skips stale ones when popped, so no decrease-key is needed. The cost is O((V + E) log V). Negative edges break the greedy argument; Bellman-Ford handles them in O(V * E) and also detects negative cycles.",
+    "follow_ups": [
+      "Why does Dijkstra fail with negative edge weights? What would you use instead?",
+      "How would you reconstruct the actual shortest path, not just its length?",
+      "For a dense graph, is the heap still the best choice? What is the O(V^2) variant?"
+    ]
+  },
+  {
+    "id": "bfs-shortest-unweighted",
+    "title": "BFS for unweighted shortest paths",
+    "kind": "concept",
+    "topics": ["graphs", "bfs", "shortest_path"],
+    "body": "When every edge has the same cost, plain BFS already finds shortest paths in O(V + E), with no heap needed. With weights of only 0 and 1, '0-1 BFS' uses a deque: push 0-edges to the front and 1-edges to the back. Recognising that a weighted problem is really unweighted is a common interview simplification.",
+    "follow_ups": [
+      "If all edges had weight 1, what simpler algorithm would give shortest paths?",
+      "How does 0-1 BFS work, and why is it correct?",
+      "How would you find the shortest path in a grid with obstacles?"
+    ]
+  },
+  {
+    "id": "dp-1d-states",
+    "title": "1D dynamic programming over prefixes",
+    "kind": "pattern",
+    "topics": ["dynamic_programming", "strings"],
+    "body": "Many string and array problems become dp[i] = 'the answer for the first i elements'. Define the state in words first, then the transition (how dp[i] depends on smaller indices), the base case (dp[0]) and where the answer lives. For word segmentation the transition tries every split point j < i, giving O(n^2) checks; limiting j to the longest dictionary word length cuts that down.",
+    "follow_ups": [
+      "How would you return all possible segmentations, not just whether one exists?",
+      "Can you bound the inner loop using the length of the longest dictionary word?",
+      "What is the cost of the substring operations inside your loop?"
+    ]
+  },
+  {
+    "id": "dp-2d-strings",
+    "title": "2D dynamic programming on two strings",
+    "kind": "pattern",
+    "topics": ["dynamic_programming", "strings"],
+    "body": "Problems comparing two sequences (longest common subsequence, edit distance) use dp[i][j] for prefixes of length i and j. Each cell depends only on its left, top and top-left neighbours, so the table fills row by row in O(m * n). Because only the previous row is needed, space can drop to O(min(m, n)), but then reconstructing the actual subsequence requires extra work.",
+    "follow_ups": [
+      "How would you reconstruct the actual common subsequence, not just its length?",
+      "Can you reduce the space to O(min(m, n))? What do you lose?",
+      "How would the recurrence change for edit distance with insert, delete and replace?"
+    ]
+  },
+  {
+    "id": "memo-vs-tabulation",
+    "title": "Memoisation versus tabulation",
+    "kind": "concept",
+    "topics": ["dynamic_programming"],
+    "body": "Top-down memoisation writes the natural recursion and caches results; it only computes the states actually reached, but pays function-call overhead and can hit recursion limits. Bottom-up tabulation fills a table in dependency order; it is usually faster and makes space optimisation (keeping only the last row) easy. Both have the same asymptotic time: number of states times work per state.",
+    "follow_ups": [
+      "Would you write this top-down or bottom-up, and why?",
+      "How many states does your DP have, and how much work is done per state?",
+      "Which parts of the table do you actually need to keep in memory?"
+    ]
+  },
+  {
+    "id": "regex-dp",
+    "title": "Pattern matching with '.' and '*'",
+    "kind": "pattern",
+    "topics": ["dynamic_programming", "strings"],
+    "body": "A starred element 'x*' gives two choices: use it zero times (skip x* in the pattern) or consume one character that matches x and stay on the same pattern position. Writing match(i, j) for 's[i:] matches p[j:]' turns this into a memoised recursion over O(m * n) states. The usual bugs are forgetting that 'x*' can match an empty string, and reading p[j+1] past the end of the pattern.",
+    "follow_ups": [
+      "How does wildcard matching, where '*' matches any sequence, differ from this problem?",
+      "How would you add support for '+', meaning one or more?",
+      "What is the time complexity with and without memoisation?"
+    ]
+  },
+  {
+    "id": "interval-sorting",
+    "title": "Sorting intervals by start",
+    "kind": "pattern",
+    "topics": ["arrays", "sorting"],
+    "body": "After sorting intervals by start, any interval can only overlap the last merged one, so one linear pass merges everything: O(n log n) overall, dominated by the sort. Whether touching intervals like [1,2] and [2,3] merge is a definition to confirm with the interviewer. Related problems such as 'minimum meeting rooms' sort the same way but track end times in a min-heap.",
+    "follow_ups": [
+      "Given intervals that are already sorted and merged, how would you insert one new interval in O(n)?",
+      "How would you find the minimum number of meeting rooms needed?",
+      "Should [1,2] and [2,3] be merged? How would your code change either way?"
+    ]
+  },
+  {
+    "id": "sorting-tradeoffs",
+    "title": "Sorting cost and trade-offs",
+    "kind": "concept",
+    "topics": ["sorting"],
+    "body": "Comparison sorting needs Omega(n log n) comparisons in the worst case. Library sorts are O(n log n): Timsort in Python and Java (stable), introsort in C++ std::sort (not stable). Sorting usually costs O(n) or O(log n) extra space and loses original positions unless you sort indices. When values are small integers, counting sort runs in O(n + k).",
+    "follow_ups": [
+      "Does your solution depend on the sort being stable?",
+      "Is it acceptable to sort the input in place, or should you copy it first?",
+      "If all values were small integers, could you beat O(n log n)?"
+    ]
+  },
+  {
+    "id": "lru-design",
+    "title": "LRU cache: hash map plus doubly linked list",
+    "kind": "pattern",
+    "topics": ["design", "hashing", "linked_list"],
+    "body": "An LRU cache needs O(1) lookup by key and O(1) 'which key was used least recently'. A hash map from key to node gives the first; a doubly linked list ordered by recency gives the second, because any node can be unlinked in O(1) when you hold a pointer to it. Sentinel head and tail nodes remove the empty-list edge cases. Built-ins like Python's OrderedDict implement the same idea.",
+    "follow_ups": [
+      "How would you change the design to evict the least frequently used key instead?",
+      "How would you make the cache safe to use from multiple threads?",
+      "How would you add a time-to-live so entries expire after a fixed time?"
+    ]
+  },
+  {
+    "id": "linked-list-pointers",
+    "title": "Linked list pointer surgery",
+    "kind": "concept",
+    "topics": ["linked_list"],
+    "body": "Most linked list bugs come from updating pointers in the wrong order and losing the rest of the list. Save next before rewiring, and draw the before and after states. Sentinel (dummy) nodes remove special cases for the head and tail. In a doubly linked list, every unlink and insert touches four pointers, and forgetting one leaves a dangling reference.",
+    "follow_ups": [
+      "Walk me through the exact pointer updates when you move a node to the front.",
+      "What special cases do sentinel nodes remove from your code?",
+      "How would you test your list operations for the empty and single-node cases?"
+    ]
+  },
+  {
+    "id": "heap-top-k",
+    "title": "Heaps for top-k and streaming",
+    "kind": "pattern",
+    "topics": ["arrays", "sorting"],
+    "body": "To keep the k largest items, maintain a min-heap of size k: push each item and pop when the size exceeds k, for O(n log k) total and O(k) space. That beats sorting when k is much smaller than n and works on streams. Quickselect finds the k-th element in O(n) on average but needs all the data in memory.",
+    "follow_ups": [
+      "How would you find the k most frequent elements?",
+      "Why use a min-heap rather than a max-heap to keep the k largest items?",
+      "How does quickselect compare with the heap approach?"
+    ]
+  },
+  {
+    "id": "complexity-analysis",
+    "title": "Stating time and space complexity precisely",
+    "kind": "concept",
+    "topics": [],
+    "body": "A complete complexity answer names the variables (n, m, V, E), gives time and space separately, and says whether space counts the output and the recursion stack. Hidden costs to mention: string slicing and concatenation, sorting inside a loop, and hash map worst cases. Amortised analysis (dynamic arrays, union-find) is different from average case (hashing, quickselect), and interviewers like candidates who can tell the two apart.",
+    "follow_ups": [
+      "What is the space complexity of your solution, including the call stack?",
+      "Is any operation in your loop more expensive than it looks?",
+      "What is the worst-case input for your solution?"
+    ]
+  },
+  {
+    "id": "edge-cases-checklist",
+    "title": "Edge cases to test before submitting",
+    "kind": "pitfall",
+    "topics": ["arrays", "strings"],
+    "body": "Before running code, walk through: empty input, a single element, all elements equal, duplicates, negative numbers and zero, the largest values allowed by the constraints, and already-sorted or reverse-sorted input. Hidden tests are usually exactly these. Saying them out loud before coding is also a strong communication signal in an interview.",
+    "follow_ups": [
+      "Which edge cases did you consider before submitting?",
+      "What does your code return for an empty input?",
+      "What input would make your solution slowest?"
+    ]
+  },
+  {
+    "id": "trapping-water-approaches",
+    "title": "Three ways to trap rain water",
+    "kind": "pattern",
+    "topics": ["arrays", "two_pointers", "stack"],
+    "body": "Water above bar i is min(max to the left, max to the right) - height[i]. Precomputing both max arrays gives O(n) time and O(n) space. Two pointers reach O(1) space by always moving the side with the smaller running max, whose water level is already known. A monotonic stack computes water in horizontal layers. The 2D version, water on a height map, needs a min-heap flood from the border.",
+    "follow_ups": [
+      "Why is it safe to move the pointer on the side with the smaller maximum?",
+      "Can you explain the stack-based approach and how it fills water in layers?",
+      "How would you solve the 2D version, with water trapped on a height map?"
+    ]
+  },
+  {
+    "id": "string-building-cost",
+    "title": "The cost of building strings",
+    "kind": "pitfall",
+    "topics": ["strings"],
+    "body": "Strings are immutable in Python and Java, so repeated s += piece in a loop can copy the whole string each time, giving O(n^2) total. Collect the pieces in a list and join once, or use StringBuilder in Java. Slicing s[i:j] also copies, which matters inside nested loops such as word segmentation. C++ std::string += is amortised O(1) per character.",
+    "follow_ups": [
+      "What is the cost of building the output string the way you did?",
+      "Does slicing inside your loop change the overall complexity?",
+      "How would you do this in Java efficiently?"
+    ]
+  },
+  {
+    "id": "hashing-pitfalls",
+    "title": "Hash map assumptions and pitfalls",
+    "kind": "pitfall",
+    "topics": ["hashing"],
+    "body": "Hash map operations are O(1) on average but O(n) in the worst case under heavy collisions, which adversarial inputs can trigger. Keys must be immutable and hashable: lists can't be keys in Python, so use tuples. Iteration order is insertion order in Python dicts but unspecified in C++ unordered_map and Java HashMap, so code that relies on order can pass one language's tests and fail another's.",
+    "follow_ups": [
+      "What is the worst-case time complexity of your hash map operations, and when does it happen?",
+      "Could a sorted structure such as a balanced tree replace the hash map? What would change?",
+      "Does your solution depend on the iteration order of the map?"
+    ]
+  }
+]
