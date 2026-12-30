@@ -3,7 +3,7 @@ Problem DB tool: every read/write of problems and asked questions goes through
 these plain functions (graph nodes and routes both use them), so Phase 7 can wrap
 them as MCP tools without touching callers.
 """
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from executor import starter_code
@@ -12,26 +12,34 @@ from models import InterviewQuestion, Problem
 DIFFICULTIES = ["easy", "medium", "hard"]
 
 
-def pick_problem(db: Session, difficulty: str, topics: list[str], exclude_ids: list[int]) -> Problem | None:
+def pick_problem(
+    db: Session,
+    difficulty: str,
+    topics: list[str],
+    exclude_ids: list[int],
+    seen_ids: list[int] | None = None,
+) -> Problem | None:
     """
     Deterministic pick, no LLM: not asked yet, preferring (1) the requested difficulty,
     then the nearest other difficulty, and within one difficulty (2) an overlapping
-    topic. Returns None only when every problem has been asked.
+    topic and (3) a problem the candidate hasn't solved in a past interview
+    (seen_ids, from long-term memory). Returns None only when every problem has been asked.
     """
     by_distance = sorted(DIFFICULTIES, key=lambda d: abs(DIFFICULTIES.index(d) - DIFFICULTIES.index(difficulty)))
     for level in by_distance:
-        problem = _pick_at(db, level, topics, exclude_ids)
+        problem = _pick_at(db, level, topics, exclude_ids, seen_ids or [])
         if problem is not None:
             return problem
     return None
 
 
-def _pick_at(db: Session, difficulty: str, topics: list[str], exclude_ids: list[int]) -> Problem | None:
+def _pick_at(db: Session, difficulty: str, topics: list[str], exclude_ids: list[int], seen_ids: list[int]) -> Problem | None:
     base = db.query(Problem).filter(Problem.difficulty == difficulty)
     if exclude_ids:
         base = base.filter(Problem.id.notin_(exclude_ids))
-    # Prefer problems we can actually run (have a signature), then lowest id.
-    order = (Problem.signature.is_(None), Problem.id)
+    # Prefer runnable problems (have a signature), then ones not solved before, then lowest id.
+    seen_before = case((Problem.id.in_(seen_ids), 1), else_=0) if seen_ids else None
+    order = (Problem.signature.is_(None), *([seen_before] if seen_before is not None else []), Problem.id)
     if topics:
         hit = base.filter(Problem.topics.overlap(topics)).order_by(*order).first()
         if hit:
