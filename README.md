@@ -4,7 +4,7 @@ A full-stack, agentic AI platform that conducts realistic technical coding inter
 
 Built as a production-style agentic AI application (multi-agent orchestration, RAG, adaptive logic), not a simple chatbot wrapper — see [Design Principles](#design-principles) below.
 
-> 🚧 **Status: In active development.** Phases 0–4 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, adaptive difficulty, RAG-driven follow-up questions (pgvector) and long-term candidate memory. Next: Phase 6 (streaming, tracing, deployment).
+> 🚧 **Status: In active development.** Phases 0–4 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, adaptive difficulty, RAG-driven follow-up questions (pgvector), long-term candidate memory, and a voice mode (talk to the interviewer, hear its replies). Next: Phase 6 (streaming, tracing, deployment).
 
 ---
 
@@ -32,6 +32,7 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 | Database | PostgreSQL 16 + SQLAlchemy (`pgvector/pgvector:pg16` image) |
 | Sandbox | Docker container per run (no network, capped memory/CPU, read-only FS, non-root) |
 | Code editor | Monaco Editor (`@monaco-editor/react`) |
+| Voice | Web Speech API in the browser (SpeechRecognition + speechSynthesis) |
 | Vector search | pgvector (HNSW, cosine) + Gemini embeddings (`gemini-embedding-001`, 768-d) |
 | Observability (planned) | LangSmith / Langfuse |
 
@@ -66,6 +67,7 @@ ai-interview-agent/
 │   ├── ChatPanel.jsx, ProblemPanel.jsx, CodeEditor.jsx, ResultsPanel.jsx
 │   ├── ReportView.jsx        # Final report: overall, per-topic, per-question scores
 │   ├── ProfileCard.jsx       # "Your history": weak/strong topics, common mistakes
+│   ├── speech.js             # Voice mode: speech-to-text / text-to-speech hooks
 │   └── App.jsx
 └── docker-compose.yml        # PostgreSQL + pgvector container
 ```
@@ -140,6 +142,7 @@ App available at `http://localhost:5173`.
 | 3 — Code Editor + Execution | ✅ Done | Monaco editor, Docker sandbox (Python/C++/Java), deterministic judge, Code Evaluation agent |
 | 4 — Adaptive Difficulty | ✅ Done | Hint agent (3 levels), Performance Evaluator (per-question + per-topic scores), Difficulty Manager, final report |
 | 5 — RAG + Memory | ✅ Done | pgvector knowledge base that drives probing and follow-up questions; long-term memory (weak/strong topics, solved problems, typical mistakes) |
+| 5.5 — Voice mode | ✅ Done | Speak answers (speech-to-text), hear replies (text-to-speech), hands-free turn-taking; speakable replies from the agent |
 | 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
 | 7 — MCP (stretch) | ⏳ Deferred | Expose tools via MCP |
 

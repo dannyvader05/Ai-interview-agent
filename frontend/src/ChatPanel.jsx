@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
-// Presentational chat: renders messages and an input box. All state about the
-// interview itself lives in InterviewRoom; this only owns the draft text.
-export default function ChatPanel({ messages, loading, isEnded, onSend, onReport }) {
-  const [input, setInput] = useState("");
+// Presentational chat: renders messages and an input box. The draft text lives in
+// InterviewRoom, because voice dictation writes into it too.
+// `voice` = { supported, listening, interim, onMicClick } from the speech-to-text hook.
+export default function ChatPanel({ messages, loading, isEnded, onSend, onReport, input, setInput, voice }) {
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, voice?.interim]);
 
   function handleSend() {
     const text = input.trim();
@@ -50,14 +50,34 @@ export default function ChatPanel({ messages, loading, isEnded, onSend, onReport
         ) : (
           <div className="flex gap-2 items-end">
             <textarea
-              className="flex-1 border border-gray-300 rounded-xl p-2.5 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-300"
+              className={`flex-1 border rounded-xl p-2.5 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-300 ${
+                voice?.listening ? "border-red-300 bg-red-50 text-gray-600" : "border-gray-300"
+              }`}
               rows={2}
-              value={input}
+              value={voice?.listening ? voice.interim : input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type your answer… (Enter to send, Shift+Enter for newline)"
+              placeholder={
+                voice?.listening ? "Listening… (pause to finish)" : "Type your answer… (Enter to send, Shift+Enter for newline)"
+              }
               disabled={loading}
+              readOnly={voice?.listening}
             />
+            {voice?.supported && (
+              <button
+                onClick={voice.onMicClick}
+                disabled={loading}
+                title={voice.listening ? "Stop listening" : "Speak your answer"}
+                aria-label={voice.listening ? "Stop listening" : "Speak your answer"}
+                className={`px-3 py-2.5 rounded-xl text-sm font-medium border disabled:opacity-40 ${
+                  voice.listening
+                    ? "bg-red-600 border-red-600 text-white animate-pulse"
+                    : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
+                }`}
+              >
+                {voice.listening ? "■ Stop" : "🎤"}
+              </button>
+            )}
             <button
               onClick={handleSend}
               disabled={loading || !input.trim()}
@@ -99,6 +119,7 @@ function Message({ msg }) {
           isUser ? "bg-blue-600 text-white rounded-br-sm" : "bg-gray-100 text-gray-900 rounded-bl-sm"
         } ${msg.error ? "bg-red-50 text-red-700" : ""}`}
       >
+        {msg.spoken && <span className="mr-1 opacity-70" title="Spoken (speech-to-text)">🎤</span>}
         {msg.content}
         {msg.sources && (
           <p className="mt-2 pt-2 border-t border-gray-200 text-xs text-gray-500">

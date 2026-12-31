@@ -6,6 +6,7 @@ import ProblemPanel from "./ProblemPanel";
 import ReportView from "./ReportView";
 import ResultsPanel from "./ResultsPanel";
 import { LANGUAGES, STATUS } from "./labels";
+import { SPEECH_TO_TEXT_SUPPORTED, useSpeechRecognition, useSpeechSynthesis } from "./speech";
 
 const STAGE_COLORS = {
   intro: "bg-purple-100 text-purple-800",
@@ -30,6 +31,19 @@ export default function InterviewRoom({ interview, onEnd }) {
   const [solved, setSolved] = useState(false); // current problem accepted on submit
   const [action, setAction] = useState(null); // null | "hint" | "next" | "finish"
   const [report, setReport] = useState(null);
+  const [draft, setDraft] = useState("");
+
+  // Voice mode (Phase 5.5): replies are spoken, the mic re-opens after each reply,
+  // and a pause sends the answer. The ref lets async handlers read the current value.
+  const [voiceMode, setVoiceMode] = useState(false);
+  const voiceRef = useRef(false);
+  const tts = useSpeechSynthesis();
+  const stt = useSpeechRecognition({ onFinal: handleTranscript });
+  const sttRef = useRef(stt);
+  useEffect(() => {
+    voiceRef.current = voiceMode;
+    sttRef.current = stt;
+  });
 
   const [language, setLanguage] = useState(interview.language);
   // Drafts keyed by "problemId:language", so switching language keeps both versions.
@@ -59,8 +73,46 @@ export default function InterviewRoom({ interview, onEnd }) {
     setMessages((prev) => [...prev, msg]);
   }
 
+  // In voice mode: read a message aloud, then open the mic for the answer.
+  function speakAndListen(text, stage) {
+    if (!voiceRef.current) return;
+    tts.speak(text, {
+      onEnd: () => {
+        if (voiceRef.current && stage !== "end") sttRef.current.start();
+      },
+    });
+  }
+
+  // A finished spoken turn: in voice mode it's sent, otherwise it's dictation into the box.
+  function handleTranscript(text) {
+    if (voiceRef.current) handleSend(text, true);
+    else setDraft((prev) => (prev ? `${prev} ${text}` : text));
+  }
+
+  function handleMicClick() {
+    if (stt.listening) {
+      stt.stop();
+    } else {
+      tts.cancel(); // barge-in: talking over the interviewer stops it
+      stt.start();
+    }
+  }
+
+  function toggleVoiceMode() {
+    const on = !voiceMode;
+    setVoiceMode(on);
+    voiceRef.current = on;
+    if (on) {
+      if (!chatLoading) stt.start();
+    } else {
+      tts.cancel();
+      stt.stop();
+    }
+  }
+
   // Every interviewer turn returns { reply, stage, difficulty, problem, knowledge }.
   function applyTurn(data) {
+    speakAndListen(data.reply, data.stage);
     const fresh = data.knowledge && data.knowledge.key !== lastKnowledgeKey.current;
     if (fresh) lastKnowledgeKey.current = data.knowledge.key;
     addMessage({ role: "ai", content: data.reply, sources: fresh ? data.knowledge.sources : undefined });
@@ -86,6 +138,7 @@ export default function InterviewRoom({ interview, onEnd }) {
       const hint = await getHint(interview.id);
       setHintsUsed(hint.level);
       addMessage({ role: "hint", content: `Hint ${hint.level}/${hint.total}: ${hint.text}` });
+      speakAndListen(`Hint ${hint.level}. ${hint.text}`, stage);
     } catch (e) {
       addMessage({ role: "event", content: e.message });
     } finally {
@@ -98,7 +151,7 @@ export default function InterviewRoom({ interview, onEnd }) {
     setAction("next");
     setChatLoading(true);
     try {
-      const data = await nextProblem(interview.id);
+      const data = await nextProblem(interview.id, voiceRef.current);
       addMessage({
         role: "event",
         content: `${data.finished.title}: ${data.finished.score}/100 · next difficulty: ${data.difficulty}`,
@@ -115,6 +168,8 @@ export default function InterviewRoom({ interview, onEnd }) {
 
   async function handleFinish() {
     if (!isEnded && !window.confirm("Finish the interview and see your report?")) return;
+    tts.cancel();
+    stt.stop();
     setAction("finish");
     try {
       setReport(await endInterview(interview.id));
@@ -133,11 +188,12 @@ export default function InterviewRoom({ interview, onEnd }) {
     }
   }
 
-  async function handleSend(text) {
-    addMessage({ role: "user", content: text });
+  async function handleSend(text, spoken = false) {
+    addMessage({ role: "user", content: text, spoken });
+    setDraft("");
     setChatLoading(true);
     try {
-      applyTurn(await sendMessage(interview.id, text));
+      applyTurn(await sendMessage(interview.id, text, spoken));
     } catch (e) {
       addMessage({ role: "ai", content: `Error: ${e.message}`, error: true });
     } finally {
@@ -170,7 +226,7 @@ export default function InterviewRoom({ interview, onEnd }) {
     setResultKind("submit");
     setChatLoading(true);
     try {
-      const data = await submitCode(interview.id, language, code);
+      const data = await submitCode(interview.id, language, code, voiceRef.current);
       setResult(data.result);
       const label = LANGUAGES.find((l) => l.id === language)?.label ?? language;
       const status = STATUS[data.result.status]?.label ?? data.result.status;
@@ -201,6 +257,26 @@ export default function InterviewRoom({ interview, onEnd }) {
         </p>
       </div>
       <div className="flex items-center gap-3">
+        {tts.speaking && (
+          <button onClick={tts.cancel} className="text-xs text-blue-700 animate-pulse" title="Stop speaking">
+            🔊 Speaking… stop
+          </button>
+        )}
+        {stt.error && <span className="text-xs text-red-600">{stt.error}</span>}
+        <button
+          onClick={toggleVoiceMode}
+          disabled={!SPEECH_TO_TEXT_SUPPORTED || isEnded}
+          title={
+            SPEECH_TO_TEXT_SUPPORTED
+              ? "Talk to the interviewer: replies are read aloud, a pause sends your answer"
+              : "Voice needs Chrome, Edge or Safari"
+          }
+          className={`text-sm px-3 py-1 rounded-md border disabled:opacity-40 ${
+            voiceMode ? "bg-blue-600 border-blue-600 text-white" : "border-gray-300 hover:bg-gray-50"
+          }`}
+        >
+          {voiceMode ? "🎙 Voice on" : "🎙 Voice off"}
+        </button>
         <span className={`text-xs font-medium px-3 py-1 rounded-full capitalize ${STAGE_COLORS[stage] || "bg-gray-100"}`}>
           {stage.replace("_", " ")}
         </span>
@@ -226,7 +302,16 @@ export default function InterviewRoom({ interview, onEnd }) {
   );
 
   const chat = (
-    <ChatPanel messages={messages} loading={chatLoading} isEnded={isEnded} onSend={handleSend} onReport={handleViewReport} />
+    <ChatPanel
+      messages={messages}
+      loading={chatLoading}
+      isEnded={isEnded}
+      onSend={handleSend}
+      onReport={handleViewReport}
+      input={draft}
+      setInput={setDraft}
+      voice={{ supported: stt.supported, listening: stt.listening, interim: stt.interim, onMicClick: handleMicClick }}
+    />
   );
 
   // Before a problem is on the table, the chat gets the whole screen.

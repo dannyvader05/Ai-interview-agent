@@ -28,8 +28,9 @@ export function startInterview(interviewId) {
   return request(`/interviews/${interviewId}/start`, { method: "POST" });
 }
 
-export function sendMessage(interviewId, message) {
-  return request(`/interviews/${interviewId}/message`, { method: "POST", body: { message } });
+// voice: the message is a speech-to-text transcript; the reply should be speakable.
+export function sendMessage(interviewId, message, voice = false) {
+  return request(`/interviews/${interviewId}/message`, { method: "POST", body: { message, voice } });
 }
 
 // Run: sample tests only, no AI reply. Returns { result }.
@@ -38,8 +39,8 @@ export function runCode(interviewId, language, code) {
 }
 
 // Submit: all tests incl. hidden + the interviewer's reaction. Returns { result, reply, stage }.
-export function submitCode(interviewId, language, code) {
-  return request(`/interviews/${interviewId}/submit`, { method: "POST", body: { language, code } });
+export function submitCode(interviewId, language, code, voice = false) {
+  return request(`/interviews/${interviewId}/submit`, { method: "POST", body: { language, code, voice } });
 }
 
 // Hint agent: the next pre-written hint. Returns { level, total, text }.
@@ -48,8 +49,8 @@ export function getHint(interviewId) {
 }
 
 // Scores the current problem and moves on. Returns { reply, stage, difficulty, problem, finished }.
-export function nextProblem(interviewId) {
-  return request(`/interviews/${interviewId}/next`, { method: "POST" });
+export function nextProblem(interviewId, voice = false) {
+  return request(`/interviews/${interviewId}/next`, { method: "POST", body: { voice } });
 }
 
 // Ends the interview now. Returns the final report.
