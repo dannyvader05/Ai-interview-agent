@@ -156,6 +156,22 @@ def knowledge_section(knowledge: dict | None, stage: str) -> str:
     return f"\n{instruction}\n{notes}\n"
 
 
+VOICE_RULES = """
+VOICE MODE: the candidate is talking to you. Their messages are speech-to-text
+transcripts and may contain recognition errors ("oh of n" means O(n), "hash mop" means
+hash map, numbers may be spelled out). Interpret them charitably; ask them to repeat
+only if the meaning is really unclear.
+Your reply is read aloud by text-to-speech, so:
+- 1 to 3 short sentences, plain conversational English, one question at most.
+- No markdown, bullet lists, code, tables, LaTeX or symbols. Say "O of n log n", not O(n log n).
+- Don't read out long statements, inputs or code: say they're in the panel next to the chat.
+"""
+
+
+def voice_section(state: InterviewState) -> str:
+    return VOICE_RULES if state.get("voice_mode") else ""
+
+
 def interviewer_prompt(state: InterviewState) -> str:
     """The interviewer's system prompt, built from state. A plain function so tests can check it."""
     stage = state["stage"]
@@ -187,7 +203,7 @@ Interview settings:
 - Difficulty: {state['difficulty']}
 - Duration: {state['duration']} minutes
 - Hints used on this problem: {state.get('problem_hints', 0)} of 3
-{problem_section}{memory_section(state.get("memory"))}{knowledge_section(state.get("knowledge"), stage)}
+{problem_section}{memory_section(state.get("memory"))}{knowledge_section(state.get("knowledge"), stage)}{voice_section(state)}
 Current stage: {stage}
 
 The candidate has a code editor next to this chat. "Run" checks their code against the
@@ -303,7 +319,8 @@ How to respond, based on the verdict:
 ABSOLUTE RULES:
 1. NEVER write corrected code or the solution, not even a snippet.
 2. Be concise (2-5 sentences) and ask at most one question.
-3. Talk to the candidate directly, like a human interviewer."""
+3. Talk to the candidate directly, like a human interviewer.
+{voice_section(state)}"""
 
         submission = HumanMessage(content=as_message(report))
         response = llm.invoke([SystemMessage(content=system)] + state["messages"] + [submission])

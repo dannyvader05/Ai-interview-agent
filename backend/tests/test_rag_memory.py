@@ -211,3 +211,34 @@ def test_any_problem_stage_without_a_problem_fetches_one():
         assert route_after_stage_router({"stage": stage, "current_problem": None}) == "question_generator"
     assert route_after_stage_router({"stage": "intro", "current_problem": None}) == "knowledge_retriever"
     assert route_after_stage_router({"stage": "discussion", "current_problem": PROBLEM}) == "knowledge_retriever"
+
+
+# --- Phase 5.5: voice mode ---
+
+def test_voice_mode_changes_both_prompts():
+    from agent.nodes import VOICE_RULES
+
+    assert VOICE_RULES not in interviewer_prompt(base_state())
+    spoken = interviewer_prompt(base_state(voice_mode=True))
+    assert VOICE_RULES in spoken and "read aloud" in spoken
+
+
+def test_voice_flag_reaches_the_code_evaluator_prompt():
+    from langchain_core.messages import AIMessage
+
+    from agent.nodes import VOICE_RULES, make_code_evaluator
+
+    seen = []
+
+    class FakeLLM:
+        def invoke(self, messages):
+            seen.append(messages[0].content)
+            return AIMessage(content="ok")
+
+    report = {"kind": "submit", "language": "python", "status": "accepted", "passed": 5, "total": 5,
+              "runtime_ms": 3.0, "memory_kb": 9000, "failure": None, "compile_output": None, "error": None,
+              "code": "pass"}
+    evaluator = make_code_evaluator(FakeLLM())
+    evaluator(base_state(stage="coding", pending_submission=report, voice_mode=True))
+    evaluator(base_state(stage="coding", pending_submission=report, voice_mode=False))
+    assert VOICE_RULES in seen[0] and VOICE_RULES not in seen[1]

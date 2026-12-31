@@ -79,11 +79,17 @@ class CreateInterviewBody(BaseModel):
 
 class MessageBody(BaseModel):
     message: str
+    voice: bool = False  # the message is a speech-to-text transcript (Phase 5.5)
 
 
 class CodeBody(BaseModel):
     language: Literal["python", "cpp", "java"]
     code: str = Field(min_length=1, max_length=50_000)
+    voice: bool = False  # reply will be read aloud: ask the evaluator for speakable text
+
+
+class NextBody(BaseModel):
+    voice: bool = False
 
 
 # --- Helpers ---
@@ -273,6 +279,7 @@ def start_interview(interview_id: int, db: Session = Depends(get_db)):
         "pending_next": None,
         "memory": memory.for_state(profile),
         "knowledge": None,
+        "voice_mode": False,
     }
 
     result = graph.invoke(initial_state, config=_config(interview_id))
@@ -289,7 +296,10 @@ def send_message(interview_id: int, body: MessageBody, db: Session = Depends(get
     interview = _get_interview(db, interview_id)
     _ensure_active(interview)
 
-    result = graph.invoke({"messages": [HumanMessage(content=body.message)]}, config=_config(interview_id))
+    result = graph.invoke(
+        {"messages": [HumanMessage(content=body.message)], "voice_mode": body.voice},
+        config=_config(interview_id),
+    )
 
     # The conversation reached its end: score what's open and close the interview.
     if result["stage"] == "end":
@@ -317,7 +327,7 @@ def submit_code(interview_id: int, body: CodeBody, db: Session = Depends(get_db)
     the graph routes to the Code Evaluation agent, which explains it in the chat.
     """
     _, result, report = _judge(db, interview_id, body, kind="submit")
-    state = graph.invoke({"pending_submission": report}, config=_config(interview_id))
+    state = graph.invoke({"pending_submission": report, "voice_mode": body.voice}, config=_config(interview_id))
     return {"result": result, "reply": state["messages"][-1].text, "stage": state["stage"]}
 
 
@@ -365,7 +375,7 @@ def get_hint(interview_id: int, db: Session = Depends(get_db)):
 
 
 @app.post("/interviews/{interview_id}/next")
-def next_problem(interview_id: int, db: Session = Depends(get_db)):
+def next_problem(interview_id: int, body: NextBody | None = None, db: Session = Depends(get_db)):
     """
     Moves on to the next problem, solved or not. The Performance Evaluator freezes
     the current question's score; the graph's difficulty_manager node turns that
@@ -376,7 +386,10 @@ def next_problem(interview_id: int, db: Session = Depends(get_db)):
     scored = scoring.finalize_question(db, question)
 
     state = graph.invoke(
-        {"pending_next": {"title": problem.title, "score": scored["score"], "hints_used": question.hints_used}},
+        {
+            "pending_next": {"title": problem.title, "score": scored["score"], "hints_used": question.hints_used},
+            "voice_mode": bool(body and body.voice),
+        },
         config=_config(interview_id),
     )
     return {**_turn_response(db, state), "finished": {"title": problem.title, "score": scored["score"]}}

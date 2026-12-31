@@ -36,3 +36,6 @@ class InterviewState(TypedDict):
     # knowledge: notes retrieved for the current problem + phase, with the cache key
     # "problem_id:phase" so retrieval runs once per phase, not on every turn.
     knowledge: dict | None
+    # Phase 5.5: the latest turn came from the microphone. Set by each request, so
+    # the candidate can switch between typing and talking at any time.
+    voice_mode: bool
