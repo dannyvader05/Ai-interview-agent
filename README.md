@@ -4,7 +4,16 @@ A full-stack, agentic AI platform that conducts realistic technical coding inter
 
 Built as a production-style agentic AI application (multi-agent orchestration, RAG, adaptive logic), not a simple chatbot wrapper — see [Design Principles](#design-principles) below.
 
-> 🚧 **Status: In active development.** Phases 0–5.5 and 7 complete: LangGraph interviewer, Monaco editor, sandboxed code execution in Python / C++ / Java, progressive hints, deterministic scoring with per-topic reports, adaptive difficulty, RAG-driven follow-up questions (pgvector), long-term candidate memory, a voice mode (talk to the interviewer, hear its replies), and an MCP server exposing the platform's tools to any MCP client. Next: Phase 6 (streaming, tracing, deployment).
+>  **Status:** Phases 0–6 complete. Next: Phase 7 (streaming, tracing, evals, deployment).
+
+### Highlights
+- **Multi-agent LangGraph core**: Interview Manager (structured-output stage router, clamped to one stage per turn), Question Generator, Interviewer, Code Evaluator, Knowledge Retriever, Difficulty Manager
+- **Sandboxed judge** for Python / C++ / Java: one locked-down Docker container per run, sample + hidden tests, deterministic verdicts
+- **Deterministic scoring**: weighted per-question and per-topic scores, hint penalties, adaptive difficulty, final report (no LLM involved)
+- **RAG that changes the conversation**: 33 concept/pattern/pitfall notes in pgvector (HNSW, cosine + topic boost) feed the interviewer's probing and follow-up questions
+- **Long-term memory**: weak/strong topics, solved problems and typical mistakes, computed with SQL over past interviews
+- **Voice mode**: browser speech-to-text and text-to-speech, with agent replies written to be spoken
+- **MCP server**: problem bank, judge, retriever and memory exposed as 6 tools + a `mock_interview` prompt for Claude Code / Claude Desktop
 
 ---
 
@@ -35,6 +44,7 @@ A candidate selects a topic, difficulty, duration, and language, then goes throu
 | Voice | Web Speech API in the browser (SpeechRecognition + speechSynthesis) |
 | Vector search | pgvector (HNSW, cosine) + Gemini embeddings (`gemini-embedding-001`, 768-d) |
 | Tool protocol | MCP server (official `mcp` Python SDK, stdio) |
+| Testing / lint | pytest, Ruff, ESLint |
 | Observability (planned) | LangSmith / Langfuse |
 
 ---
@@ -51,7 +61,7 @@ ai-interview-agent/
 │   ├── rag/                  # Embeddings, knowledge indexer, retriever tool
 │   ├── knowledge_base.json   # 33 interview concept / pattern / pitfall notes with follow-up questions
 │   ├── memory.py             # Long-term candidate memory (SQL over past interviews)
-│   ├── tests/                # Executor + scoring tests, reference solutions
+│   ├── tests/                # Executor, scoring, RAG/memory and MCP tests, reference solutions
 │   ├── problem_bank.py       # Problem DB tool (pick, record, public view)
 │   ├── hints.py              # Hint agent: 3 progressive pre-written hints per problem
 │   ├── database.py           # SQLAlchemy engine/session setup
@@ -158,8 +168,19 @@ App available at `http://localhost:5173`.
 | 4 — Adaptive Difficulty | ✅ Done | Hint agent (3 levels), Performance Evaluator (per-question + per-topic scores), Difficulty Manager, final report |
 | 5 — RAG + Memory | ✅ Done | pgvector knowledge base that drives probing and follow-up questions; long-term memory (weak/strong topics, solved problems, typical mistakes) |
 | 5.5 — Voice mode | ✅ Done | Speak answers (speech-to-text), hear replies (text-to-speech), hands-free turn-taking; speakable replies from the agent |
-| 6 — Streaming + Observability | ⏳ Planned | Token streaming, LangSmith tracing, evaluation set, deployment |
-| 7 — MCP | ✅ Done | MCP server wrapping the problem bank, code judge, retriever and memory; works with Claude Code / Claude Desktop |
+| 6 — MCP | ✅ Done | MCP server wrapping the problem bank, code judge, retriever and memory; works with Claude Code / Claude Desktop |
+| 7 — Streaming + Observability | ⏳ Next | SSE token streaming, LangSmith/Langfuse tracing, Postgres checkpointer, eval set for the agents, error handling, deployment (Vercel + Render + managed Postgres) |
+
+### Beyond the roadmap (ideas)
+- **Auth + real users**: replace the hardcoded `user_id=1`, add a foreign key on `interviews.user_id`, and introduce Alembic for migrations
+- **More problems**: LLM-generated problems checked by running reference solutions in the sandbox before they are accepted
+- **Measure code quality and communication**: linters/complexity metrics for code, rubric-based LLM grading for communication (both already weighted in scoring)
+- **Complexity check**: time the solution on growing input sizes to confirm the claimed Big-O
+- **Timed interview mode**: countdown timer, auto wrap-up, time-aware scoring
+- **System design / behavioral rounds** reusing the same graph with different stages
+- **Progress dashboard**: score trends over time, spaced-repetition suggestions for weak topics
+- **Replay**: step through a past interview's chat and submissions
+- **Load and safety**: rate limiting, a job queue for sandbox runs, prompt-injection tests
 
 ---
 
@@ -167,6 +188,7 @@ App available at `http://localhost:5173`.
 
 - **Don't use an LLM for what deterministic code does better.** Code correctness is judged by actual sandboxed execution against test cases, not by asking the LLM whether code is right. Adaptive difficulty comes from a scoring function, not LLM judgment.
 - **Multi-agent, not single-prompt.** The interview is orchestrated by distinct LangGraph nodes (Interview Manager, Question Generator, Interviewer, Evaluator, Hint Agent, Performance Evaluator) rather than one large system prompt handling everything.
+- **Tools behind plain functions.** Problem bank, judge, retriever and memory are plain Python functions, so the same code serves the FastAPI routes, the LangGraph nodes and the MCP server.
 - **RAG used functionally, not decoratively.** Retrieval informs follow-up question generation (e.g., a candidate solving LRU Cache prompts retrieval of relevant interview knowledge, generating a targeted follow-up) rather than existing just to say the project "uses RAG."
 
 ---
