@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "interview-tools": {
+      "command": "backend/venv/bin/python",
+      "args": ["backend/mcp_server.py"]
+    }
+  }
+}
