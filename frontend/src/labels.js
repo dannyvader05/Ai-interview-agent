@@ -8,13 +8,13 @@ export const LANGUAGES = [
 
 // Judge verdicts → label + colour. The verdict itself always comes from the backend.
 export const STATUS = {
-  accepted: { label: "Accepted", color: "text-green-700 bg-green-50 border-green-200" },
-  wrong_answer: { label: "Wrong Answer", color: "text-red-700 bg-red-50 border-red-200" },
-  compile_error: { label: "Compile Error", color: "text-red-700 bg-red-50 border-red-200" },
-  runtime_error: { label: "Runtime Error", color: "text-red-700 bg-red-50 border-red-200" },
-  time_limit_exceeded: { label: "Time Limit Exceeded", color: "text-orange-700 bg-orange-50 border-orange-200" },
-  memory_limit_exceeded: { label: "Memory Limit Exceeded", color: "text-orange-700 bg-orange-50 border-orange-200" },
-  internal_error: { label: "Judge Error", color: "text-gray-700 bg-gray-50 border-gray-200" },
+  accepted: { label: "Accepted", color: "text-emerald-300 bg-emerald-500/10 border-emerald-500/30" },
+  wrong_answer: { label: "Wrong Answer", color: "text-rose-300 bg-rose-500/10 border-rose-500/30" },
+  compile_error: { label: "Compile Error", color: "text-rose-300 bg-rose-500/10 border-rose-500/30" },
+  runtime_error: { label: "Runtime Error", color: "text-rose-300 bg-rose-500/10 border-rose-500/30" },
+  time_limit_exceeded: { label: "Time Limit Exceeded", color: "text-amber-300 bg-amber-500/10 border-amber-500/30" },
+  memory_limit_exceeded: { label: "Memory Limit Exceeded", color: "text-amber-300 bg-amber-500/10 border-amber-500/30" },
+  internal_error: { label: "Judge Error", color: "text-zinc-300 bg-zinc-800/60 border-zinc-700" },
 };
 
 // {"nums": [1,2], "target": 3}  →  nums = [1,2], target = 3

@@ -1,10 +1,10 @@
 import { STATUS, formatInput } from "./labels";
 
 const TEST_BADGE = {
-  passed: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-  error: "bg-red-100 text-red-800",
-  not_run: "bg-gray-100 text-gray-500",
+  passed: "bg-emerald-500/15 text-emerald-300",
+  failed: "bg-rose-500/15 text-rose-300",
+  error: "bg-rose-500/15 text-rose-300",
+  not_run: "bg-zinc-800 text-zinc-500",
 };
 
 // Renders the judge's structured result. Everything here comes straight from the
@@ -17,9 +17,9 @@ export default function ResultsPanel({ result, kind, busy }) {
     return <Placeholder text="Run your code to see results. Run uses the sample tests; Submit adds hidden tests." />;
   }
 
-  const s = STATUS[result.status] || { label: result.status, color: "bg-gray-50" };
+  const s = STATUS[result.status] || { label: result.status, color: "bg-zinc-800/60 border-zinc-700" };
   return (
-    <div className="p-3 space-y-3 text-sm">
+    <div className="p-3 space-y-3 text-sm text-zinc-300">
       <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 border rounded-lg px-3 py-2 ${s.color}`}>
         <span className="font-semibold">{s.label}</span>
         <span>
@@ -46,24 +46,24 @@ export default function ResultsPanel({ result, kind, busy }) {
 
 function TestRow({ t }) {
   return (
-    <div className="border border-gray-200 rounded-lg px-3 py-2">
+    <div className="border border-zinc-800 bg-zinc-900/60 rounded-lg px-3 py-2">
       <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-gray-700">
+        <span className="text-xs font-medium text-zinc-300">
           {t.hidden ? "Hidden test" : "Test"} {t.index + 1}
         </span>
         <span className={`text-xs px-2 py-0.5 rounded-full ${TEST_BADGE[t.status]}`}>{t.status.replace("_", " ")}</span>
-        {t.runtime_ms != null && <span className="text-xs text-gray-400 ml-auto">{t.runtime_ms.toFixed(2)} ms</span>}
+        {t.runtime_ms != null && <span className="text-xs text-zinc-500 ml-auto">{t.runtime_ms.toFixed(2)} ms</span>}
       </div>
       {!t.hidden && t.status !== "passed" && t.input && (
-        <pre className="mt-1.5 text-xs bg-gray-50 rounded p-2 overflow-x-auto">
-          <span className="text-gray-500">Input:    </span>{formatInput(t.input)}{"\n"}
-          <span className="text-gray-500">Expected: </span>{JSON.stringify(t.expected)}{"\n"}
+        <pre className="mt-1.5 text-xs bg-zinc-950 text-zinc-200 rounded p-2 overflow-x-auto">
+          <span className="text-zinc-500">Input:    </span>{formatInput(t.input)}{"\n"}
+          <span className="text-zinc-500">Expected: </span>{JSON.stringify(t.expected)}{"\n"}
           {t.status === "failed" && (
-            <><span className="text-gray-500">Output:   </span>{JSON.stringify(t.actual)}</>
+            <><span className="text-zinc-500">Output:   </span>{JSON.stringify(t.actual)}</>
           )}
         </pre>
       )}
-      {t.error && <p className="mt-1 text-xs text-red-700 font-mono">{t.error}</p>}
+      {t.error && <p className="mt-1 text-xs text-rose-400 font-mono">{t.error}</p>}
     </div>
   );
 }
@@ -71,8 +71,8 @@ function TestRow({ t }) {
 function Block({ title, text, tone }) {
   return (
     <div>
-      <p className="text-xs font-medium text-gray-600 mb-1">{title}</p>
-      <pre className={`text-xs rounded-lg p-2.5 overflow-x-auto max-h-48 whitespace-pre-wrap ${tone === "red" ? "bg-red-50 text-red-800" : "bg-gray-50 text-gray-800"}`}>
+      <p className="text-xs font-medium text-zinc-400 mb-1">{title}</p>
+      <pre className={`text-xs rounded-lg p-2.5 overflow-x-auto max-h-48 whitespace-pre-wrap ${tone === "red" ? "bg-rose-500/10 text-rose-300" : "bg-zinc-950 text-zinc-200"}`}>
         {text}
       </pre>
     </div>
@@ -80,5 +80,5 @@ function Block({ title, text, tone }) {
 }
 
 function Placeholder({ text }) {
-  return <div className="h-full flex items-center justify-center p-4 text-sm text-gray-400 text-center">{text}</div>;
+  return <div className="h-full flex items-center justify-center p-4 text-sm text-zinc-500 text-center">{text}</div>;
 }

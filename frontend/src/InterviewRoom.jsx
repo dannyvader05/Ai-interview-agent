@@ -6,16 +6,17 @@ import ProblemPanel from "./ProblemPanel";
 import ReportView from "./ReportView";
 import ResultsPanel from "./ResultsPanel";
 import { LANGUAGES, STATUS } from "./labels";
+import { Brand } from "./Logo";
 import { SPEECH_TO_TEXT_SUPPORTED, useSpeechRecognition, useSpeechSynthesis } from "./speech";
 
 const STAGE_COLORS = {
-  intro: "bg-purple-100 text-purple-800",
-  problem: "bg-blue-100 text-blue-800",
-  discussion: "bg-yellow-100 text-yellow-800",
-  coding: "bg-green-100 text-green-800",
-  follow_up: "bg-orange-100 text-orange-800",
-  wrap_up: "bg-pink-100 text-pink-800",
-  end: "bg-gray-100 text-gray-700",
+  intro: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+  problem: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+  discussion: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  coding: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  follow_up: "bg-orange-500/15 text-orange-300 border-orange-500/30",
+  wrap_up: "bg-pink-500/15 text-pink-300 border-pink-500/30",
+  end: "bg-zinc-800 text-zinc-300 border-zinc-700",
 };
 
 // Owns all interview state: chat history, stage, current problem, code drafts and
@@ -256,20 +257,15 @@ export default function InterviewRoom({ interview, onEnd }) {
   }
 
   const header = (
-    <div className="flex items-center justify-between px-5 py-2.5 border-b border-gray-200 bg-white">
-      <div>
-        <h1 className="text-base font-semibold text-gray-900">AI Interview</h1>
-        <p className="text-xs text-gray-500">
-          {interview.language} · {difficulty} · {interview.duration} min
-        </p>
-      </div>
+    <div className="flex items-center justify-between px-5 py-2.5 border-b border-zinc-800 bg-zinc-900">
+      <Brand size={28} subtitle={`${languageLabel(interview.language)} · ${difficulty} · ${interview.duration} min`} />
       <div className="flex items-center gap-3">
         {tts.speaking && (
-          <button onClick={tts.cancel} className="text-xs text-blue-700 animate-pulse" title="Stop speaking">
+          <button onClick={tts.cancel} className="text-xs text-emerald-400 animate-pulse" title="Stop speaking">
             🔊 Speaking… stop
           </button>
         )}
-        {stt.error && <span className="text-xs text-red-600">{stt.error}</span>}
+        {stt.error && <span className="text-xs text-rose-400">{stt.error}</span>}
         <button
           onClick={toggleVoiceMode}
           disabled={!SPEECH_TO_TEXT_SUPPORTED || isEnded}
@@ -278,20 +274,20 @@ export default function InterviewRoom({ interview, onEnd }) {
               ? "Talk to the interviewer: replies are read aloud, a pause sends your answer"
               : "Voice needs Chrome, Edge or Safari"
           }
-          className={`text-sm px-3 py-1 rounded-md border disabled:opacity-40 ${
-            voiceMode ? "bg-blue-600 border-blue-600 text-white" : "border-gray-300 hover:bg-gray-50"
+          className={`text-sm px-3 py-1 rounded-md border disabled:opacity-40 transition-colors ${
+            voiceMode ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-300" : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
           }`}
         >
           {voiceMode ? "🎙 Voice on" : "🎙 Voice off"}
         </button>
-        <span className={`text-xs font-medium px-3 py-1 rounded-full capitalize ${STAGE_COLORS[stage] || "bg-gray-100"}`}>
+        <span className={`text-xs font-medium px-3 py-1 rounded-full border capitalize ${STAGE_COLORS[stage] || STAGE_COLORS.end}`}>
           {stage.replace("_", " ")}
         </span>
         {problem && !isEnded && (
           <button
             onClick={handleNext}
             disabled={anyBusy}
-            className="text-sm px-3 py-1 rounded-md border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
+            className="text-sm px-3 py-1 rounded-md border border-zinc-700 text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
             title="Score this problem and get the next one"
           >
             {action === "next" ? "Loading…" : "Next problem →"}
@@ -300,7 +296,7 @@ export default function InterviewRoom({ interview, onEnd }) {
         <button
           onClick={handleFinish}
           disabled={anyBusy}
-          className="text-sm px-3 py-1 rounded-md bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-40"
+          className="text-sm px-3 py-1 rounded-md bg-zinc-100 text-zinc-900 font-medium hover:bg-white disabled:opacity-40"
         >
           {action === "finish" ? "Scoring…" : isEnded ? "View report" : "Finish"}
         </button>
@@ -325,7 +321,7 @@ export default function InterviewRoom({ interview, onEnd }) {
   // Before a problem is on the table, the chat gets the whole screen.
   if (!problem) {
     return (
-      <div className="flex flex-col h-screen bg-white">
+      <div className="flex flex-col h-screen bg-zinc-950">
         {header}
         <div className="flex-1 min-h-0 w-full max-w-3xl mx-auto">{chat}</div>
       </div>
@@ -333,12 +329,12 @@ export default function InterviewRoom({ interview, onEnd }) {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white">
+    <div className="flex flex-col h-screen bg-zinc-950">
       {header}
       <div className="flex-1 min-h-0 flex">
         {/* Left: problem statement on top, chat below */}
-        <div className="w-[42%] min-w-[340px] flex flex-col border-r border-gray-200">
-          <div className="max-h-[45%] overflow-y-auto border-b border-gray-200">
+        <div className="w-[42%] min-w-[340px] flex flex-col border-r border-zinc-800">
+          <div className="max-h-[45%] overflow-y-auto border-b border-zinc-800 bg-zinc-900/40">
             <ProblemPanel
               problem={problem}
               hintsUsed={hintsUsed}
@@ -367,17 +363,21 @@ export default function InterviewRoom({ interview, onEnd }) {
                   disabled={isEnded}
                 />
               </div>
-              <div className="h-[38%] overflow-y-auto border-t border-gray-200">
+              <div className="h-[38%] overflow-y-auto border-t border-zinc-800 bg-zinc-900/40">
                 <ResultsPanel result={result} kind={resultKind} busy={busy} />
               </div>
             </>
           ) : (
-            <div className="m-auto text-sm text-gray-400">This problem is discussion-only (no runnable tests).</div>
+            <div className="m-auto text-sm text-zinc-500">This problem is discussion-only (no runnable tests).</div>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+function languageLabel(id) {
+  return LANGUAGES.find((l) => l.id === id)?.label ?? id;
 }
 
 // Shape a request failure like a judge result so ResultsPanel can show it.

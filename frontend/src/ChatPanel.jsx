@@ -33,27 +33,27 @@ export default function ChatPanel({ messages, loading, streaming, isEnded, onSen
 
         {loading && !streaming && (
           <div className="flex justify-start">
-            <div className="bg-gray-100 px-4 py-2.5 rounded-2xl rounded-bl-sm">
-              <span className="text-sm text-gray-400 animate-pulse">Interviewer is typing…</span>
+            <div className="bg-zinc-800/80 px-4 py-2.5 rounded-2xl rounded-bl-sm">
+              <span className="text-sm text-zinc-400 animate-pulse">Interviewer is typing…</span>
             </div>
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      <div className="px-3 py-3 border-t border-gray-200 bg-white">
+      <div className="px-3 py-3 border-t border-zinc-800 bg-zinc-900">
         {isEnded ? (
-          <div className="text-center text-sm text-gray-500 py-2">
+          <div className="text-center text-sm text-zinc-400 py-2">
             Interview complete.{" "}
-            <button onClick={onReport} className="text-blue-600 hover:underline">
+            <button onClick={onReport} className="text-emerald-400 hover:underline">
               View your report
             </button>
           </div>
         ) : (
           <div className="flex gap-2 items-end">
             <textarea
-              className={`flex-1 border rounded-xl p-2.5 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-300 ${
-                voice?.listening ? "border-red-300 bg-red-50 text-gray-600" : "border-gray-300"
+              className={`flex-1 border rounded-xl p-2.5 text-sm resize-none bg-zinc-950 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/60 ${
+                voice?.listening ? "border-rose-500/50 bg-rose-500/10 text-zinc-300" : "border-zinc-700"
               }`}
               rows={2}
               value={voice?.listening ? voice.interim : input}
@@ -73,8 +73,8 @@ export default function ChatPanel({ messages, loading, streaming, isEnded, onSen
                 aria-label={voice.listening ? "Stop listening" : "Speak your answer"}
                 className={`px-3 py-2.5 rounded-xl text-sm font-medium border disabled:opacity-40 ${
                   voice.listening
-                    ? "bg-red-600 border-red-600 text-white animate-pulse"
-                    : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
+                    ? "bg-rose-600 border-rose-600 text-white animate-pulse"
+                    : "bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
                 }`}
               >
                 {voice.listening ? "■ Stop" : "🎤"}
@@ -83,7 +83,7 @@ export default function ChatPanel({ messages, loading, streaming, isEnded, onSen
             <button
               onClick={handleSend}
               disabled={loading || !input.trim()}
-              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white px-4 py-2.5 rounded-xl text-sm font-medium"
+              className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-zinc-950 px-4 py-2.5 rounded-xl text-sm font-semibold"
             >
               Send
             </button>
@@ -99,7 +99,7 @@ function Message({ msg }) {
   if (msg.role === "event") {
     return (
       <div className="flex justify-center">
-        <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-3 py-1">{msg.content}</span>
+        <span className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-full px-3 py-1">{msg.content}</span>
       </div>
     );
   }
@@ -107,7 +107,7 @@ function Message({ msg }) {
   if (msg.role === "hint") {
     return (
       <div className="flex justify-start">
-        <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm leading-relaxed whitespace-pre-wrap bg-amber-50 text-amber-900 border border-amber-200">
+        <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-bl-sm text-sm leading-relaxed whitespace-pre-wrap bg-amber-500/10 text-amber-200 border border-amber-500/30">
           {msg.content}
         </div>
       </div>
@@ -118,13 +118,17 @@ function Message({ msg }) {
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
       <div
         className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
-          isUser ? "bg-blue-600 text-white rounded-br-sm" : "bg-gray-100 text-gray-900 rounded-bl-sm"
-        } ${msg.error ? "bg-red-50 text-red-700" : ""}`}
+          msg.error
+            ? "bg-rose-500/10 text-rose-300 border border-rose-500/30 rounded-bl-sm"
+            : isUser
+              ? "bg-emerald-600 text-white rounded-br-sm"
+              : "bg-zinc-800/80 text-zinc-100 rounded-bl-sm"
+        }`}
       >
         {msg.spoken && <span className="mr-1 opacity-70" title="Spoken (speech-to-text)">🎤</span>}
         {msg.content}
         {msg.sources && (
-          <p className="mt-2 pt-2 border-t border-gray-200 text-xs text-gray-500">
+          <p className="mt-2 pt-2 border-t border-zinc-700 text-xs text-zinc-400">
             Based on: {msg.sources.map((s) => s.title).join(" · ")}
           </p>
         )}

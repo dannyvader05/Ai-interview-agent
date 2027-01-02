@@ -7,9 +7,9 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-gray-50">
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800 bg-zinc-900">
         <select
-          className="border border-gray-300 rounded-md px-2 py-1 text-sm bg-white"
+          className="border border-zinc-700 rounded-md px-2 py-1 text-sm bg-zinc-950 text-zinc-200"
           value={language}
           onChange={(e) => onLanguageChange(e.target.value)}
           disabled={locked}
@@ -21,7 +21,7 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
         <button
           onClick={onReset}
           disabled={locked}
-          className="text-xs text-gray-500 hover:text-gray-800 disabled:opacity-40"
+          className="text-xs text-zinc-500 hover:text-zinc-200 disabled:opacity-40"
           title="Replace your code with the starter template"
         >
           Reset
@@ -31,7 +31,7 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
           <button
             onClick={onRun}
             disabled={locked}
-            className="px-3 py-1.5 rounded-md text-sm font-medium border border-gray-300 bg-white hover:bg-gray-100 disabled:opacity-40"
+            className="px-3 py-1.5 rounded-md text-sm font-medium border border-zinc-700 text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
             title="Run against the sample tests"
           >
             {busy === "run" ? "Running…" : "Run"}
@@ -39,7 +39,7 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
           <button
             onClick={onSubmit}
             disabled={locked}
-            className="px-3 py-1.5 rounded-md text-sm font-medium bg-green-600 hover:bg-green-700 text-white disabled:opacity-40"
+            className="px-3 py-1.5 rounded-md text-sm font-semibold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 disabled:opacity-40"
             title="Run against all tests, including hidden ones"
           >
             {busy === "submit" ? "Submitting…" : "Submit"}
@@ -49,6 +49,7 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
 
       <div className="flex-1 min-h-0">
         <Editor
+          theme="vs-dark"
           language={language}
           value={code}
           onChange={(value) => onCodeChange(value ?? "")}
@@ -59,6 +60,7 @@ export default function CodeEditor({ language, code, onLanguageChange, onCodeCha
             automaticLayout: true, // re-measure when the panel resizes
             tabSize: 4,
             readOnly: disabled,
+            padding: { top: 12 },
           }}
         />
       </div>
