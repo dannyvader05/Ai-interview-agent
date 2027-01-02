@@ -1,4 +1,8 @@
+import json
+import logging
 import os
+import time
+import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -6,11 +10,10 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from google.genai.errors import APIError
 from langchain_core.exceptions import ModelError
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_google_genai._common import GoogleGenerativeAIError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -20,7 +23,9 @@ import memory
 import problem_bank
 import rag
 import scoring
+from agent.checkpoint import make_checkpointer
 from agent.graph import build_graph
+from agent.llm import make_llm
 from agent.submission_report import build_report, compact
 from database import SessionLocal, get_db
 from executor import evaluate
@@ -28,24 +33,54 @@ from models import Interview, InterviewQuestion, Problem, Submission
 
 load_dotenv()
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("api")
+
 app = FastAPI()
+
+
+@app.middleware("http")
+async def request_log_and_errors(request: Request, call_next):
+    """
+    One log line per request (method, path, status, latency, request id), and a JSON 500
+    for any exception nothing else handled, with the request id so a user's error report
+    can be matched to the server log. Defined before CORS is added, so CORS wraps it and
+    the browser can read the 500 instead of seeing a CORS error.
+    """
+    request_id = uuid.uuid4().hex[:8]
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception("unhandled error request_id=%s %s %s", request_id, request.method, request.url.path)
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": f"Something went wrong on the server (request id {request_id}).", "request_id": request_id},
+        )
+    ms = (time.perf_counter() - start) * 1000
+    log.info("%s %s -> %s in %.0f ms request_id=%s", request.method, request.url.path, response.status_code, ms, request_id)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+# Comma-separated list, so the deployed frontend's URL can be added without a code change.
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
 
-# Model name from .env so a deprecated or overloaded model can be swapped without a code change.
-# The defaults (no timeout, 6 retries with backoff) made a busy model hang a request for
-# minutes; a bounded timeout turns that into a clear 503 the UI can show.
-llm = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-    google_api_key=os.getenv("GOOGLE_API_KEY"),
-    timeout=60,
-    max_retries=2,
-)
+# Tracing: LangChain/LangGraph send every graph run (nodes, prompts, tokens, latency) to
+# LangSmith when LANGSMITH_TRACING=true and LANGSMITH_API_KEY are set. No code needed
+# beyond the run names/metadata in _config(); off by default.
+if os.getenv("LANGSMITH_TRACING", "").lower() == "true":
+    log.info("LangSmith tracing on (project %s)", os.getenv("LANGSMITH_PROJECT", "default"))
+
+llm = make_llm()  # agent/llm.py: model from GEMINI_MODEL, 60 s timeout, 2 retries
 
 LLM_ERRORS = (ModelError, APIError, GoogleGenerativeAIError, httpx.TimeoutException)
 
@@ -63,8 +98,9 @@ async def llm_unavailable(request: Request, exc: Exception):
 for error_class in LLM_ERRORS:
     app.add_exception_handler(error_class, llm_unavailable)
 
-# Build the graph once at startup — the InMemorySaver checkpointer lives here.
-graph = build_graph(llm, SessionLocal)
+# Build the graph once at startup. Interview state is checkpointed in Postgres, so a
+# restart or redeploy doesn't lose interviews in progress (CHECKPOINTER=memory to opt out).
+graph = build_graph(llm, SessionLocal, make_checkpointer(os.getenv("DATABASE_URL")))
 
 
 # --- Request bodies ---
@@ -94,8 +130,17 @@ class NextBody(BaseModel):
 
 # --- Helpers ---
 
-def _config(interview_id: int) -> dict:
-    return {"configurable": {"thread_id": str(interview_id)}}
+def _config(interview_id: int, action: str = "state") -> dict:
+    """
+    thread_id selects the interview's checkpoint. run_name/tags/metadata only matter for
+    tracing: they let LangSmith filter runs by interview and by what the candidate did.
+    """
+    return {
+        "configurable": {"thread_id": str(interview_id)},
+        "run_name": f"interview_{action}",
+        "tags": [action],
+        "metadata": {"interview_id": interview_id, "model": llm.model},
+    }
 
 
 def _get_interview(db: Session, interview_id: int) -> Interview:
@@ -282,7 +327,7 @@ def start_interview(interview_id: int, db: Session = Depends(get_db)):
         "voice_mode": False,
     }
 
-    result = graph.invoke(initial_state, config=_config(interview_id))
+    result = graph.invoke(initial_state, config=_config(interview_id, "start"))
     return _turn_response(db, result)
 
 
@@ -298,7 +343,7 @@ def send_message(interview_id: int, body: MessageBody, db: Session = Depends(get
 
     result = graph.invoke(
         {"messages": [HumanMessage(content=body.message)], "voice_mode": body.voice},
-        config=_config(interview_id),
+        config=_config(interview_id, "message"),
     )
 
     # The conversation reached its end: score what's open and close the interview.
@@ -306,6 +351,55 @@ def send_message(interview_id: int, body: MessageBody, db: Session = Depends(get
         _finish_interview(db, interview)
 
     return _turn_response(db, result)
+
+
+def _sse(event: str, data: dict) -> str:
+    """One Server-Sent Event: an event name and a JSON payload, ended by a blank line."""
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+@app.post("/interviews/{interview_id}/message/stream")
+def stream_message(interview_id: int, body: MessageBody, db: Session = Depends(get_db)):
+    """
+    Same turn as /message, streamed with Server-Sent Events:
+        event: token  {"text": "..."}   the interviewer's reply, piece by piece
+        event: done   {reply, stage, difficulty, problem, knowledge}   same as /message
+        event: error  {"detail": "..."}  the model failed mid-turn
+    Only the interviewer node's tokens are streamed: the stage router also calls the
+    LLM (structured output), and its JSON must not show up in the chat.
+    """
+    interview = _get_interview(db, interview_id)
+    _ensure_active(interview)
+    inputs = {"messages": [HumanMessage(content=body.message)], "voice_mode": body.voice}
+    config = _config(interview_id, "message")
+
+    def events():
+        # Own session: the request's session may already be closed while the body streams.
+        stream_db = SessionLocal()
+        try:
+            final = None
+            for mode, chunk in graph.stream(inputs, config=config, stream_mode=["messages", "values"]):
+                if mode == "messages":
+                    message, meta = chunk
+                    if meta.get("langgraph_node") == "interviewer" and message.text:
+                        yield _sse("token", {"text": message.text})
+                else:
+                    final = chunk  # full state after each step; the last one is the result
+            if final["stage"] == "end":
+                _finish_interview(stream_db, stream_db.get(Interview, interview_id))
+            yield _sse("done", _turn_response(stream_db, final))
+        except LLM_ERRORS as exc:
+            yield _sse("error", {"detail": f"The AI model didn't respond ({type(exc).__name__}). Please try again."})
+        except Exception:
+            log.exception("stream failed interview_id=%s", interview_id)
+            yield _sse("error", {"detail": "Something went wrong on the server."})
+        finally:
+            stream_db.close()
+
+    # no-cache + X-Accel-Buffering: stop proxies (nginx, Render, Vercel) from buffering the stream.
+    return StreamingResponse(
+        events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
 
 
 @app.post("/interviews/{interview_id}/run")
@@ -327,7 +421,7 @@ def submit_code(interview_id: int, body: CodeBody, db: Session = Depends(get_db)
     the graph routes to the Code Evaluation agent, which explains it in the chat.
     """
     _, result, report = _judge(db, interview_id, body, kind="submit")
-    state = graph.invoke({"pending_submission": report, "voice_mode": body.voice}, config=_config(interview_id))
+    state = graph.invoke({"pending_submission": report, "voice_mode": body.voice}, config=_config(interview_id, "submit"))
     return {"result": result, "reply": state["messages"][-1].text, "stage": state["stage"]}
 
 
@@ -390,7 +484,7 @@ def next_problem(interview_id: int, body: NextBody | None = None, db: Session = 
             "pending_next": {"title": problem.title, "score": scored["score"], "hints_used": question.hints_used},
             "voice_mode": bool(body and body.voice),
         },
-        config=_config(interview_id),
+        config=_config(interview_id, "next"),
     )
     return {**_turn_response(db, state), "finished": {"title": problem.title, "score": scored["score"]}}
 

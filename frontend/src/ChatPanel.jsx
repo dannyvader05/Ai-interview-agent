@@ -3,12 +3,12 @@ import { useEffect, useRef } from "react";
 // Presentational chat: renders messages and an input box. The draft text lives in
 // InterviewRoom, because voice dictation writes into it too.
 // `voice` = { supported, listening, interim, onMicClick } from the speech-to-text hook.
-export default function ChatPanel({ messages, loading, isEnded, onSend, onReport, input, setInput, voice }) {
+export default function ChatPanel({ messages, loading, streaming, isEnded, onSend, onReport, input, setInput, voice }) {
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading, voice?.interim]);
+  }, [messages, loading, streaming, voice?.interim]);
 
   function handleSend() {
     const text = input.trim();
@@ -29,7 +29,9 @@ export default function ChatPanel({ messages, loading, isEnded, onSend, onReport
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
         {messages.map((msg, i) => <Message key={i} msg={msg} />)}
 
-        {loading && (
+        {streaming && <Message msg={{ role: "ai", content: streaming }} />}
+
+        {loading && !streaming && (
           <div className="flex justify-start">
             <div className="bg-gray-100 px-4 py-2.5 rounded-2xl rounded-bl-sm">
               <span className="text-sm text-gray-400 animate-pulse">Interviewer is typing…</span>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { endInterview, getHint, getReport, nextProblem, runCode, sendMessage, startInterview, submitCode } from "./api";
+import { endInterview, getHint, getReport, nextProblem, runCode, startInterview, streamMessage, submitCode } from "./api";
 import ChatPanel from "./ChatPanel";
 import CodeEditor from "./CodeEditor";
 import ProblemPanel from "./ProblemPanel";
@@ -32,6 +32,7 @@ export default function InterviewRoom({ interview, onEnd }) {
   const [action, setAction] = useState(null); // null | "hint" | "next" | "finish"
   const [report, setReport] = useState(null);
   const [draft, setDraft] = useState("");
+  const [streaming, setStreaming] = useState(null); // the reply so far while it streams in
 
   // Voice mode (Phase 5.5): replies are spoken, the mic re-opens after each reply,
   // and a pause sends the answer. The ref lets async handlers read the current value.
@@ -193,8 +194,14 @@ export default function InterviewRoom({ interview, onEnd }) {
     setDraft("");
     setChatLoading(true);
     try {
-      applyTurn(await sendMessage(interview.id, text, spoken));
+      // Tokens render as they arrive; the finished turn then replaces the streaming bubble.
+      const data = await streamMessage(interview.id, text, spoken, (token) =>
+        setStreaming((prev) => (prev ?? "") + token),
+      );
+      setStreaming(null);
+      applyTurn(data);
     } catch (e) {
+      setStreaming(null);
       addMessage({ role: "ai", content: `Error: ${e.message}`, error: true });
     } finally {
       setChatLoading(false);
@@ -305,6 +312,7 @@ export default function InterviewRoom({ interview, onEnd }) {
     <ChatPanel
       messages={messages}
       loading={chatLoading}
+      streaming={streaming}
       isEnded={isEnded}
       onSend={handleSend}
       onReport={handleViewReport}

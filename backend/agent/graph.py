@@ -1,4 +1,3 @@
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from .nodes import (
@@ -14,11 +13,6 @@ from .state import InterviewState
 # Stages that only make sense with a problem on the table (wrap_up/end can run without one,
 # e.g. after the question bank ran out).
 PROBLEM_STAGES = ("problem", "discussion", "coding", "follow_up")
-
-# Single in-process checkpointer: survives requests, lost on server restart.
-# Swap for langgraph-checkpoint-postgres to persist interviews across restarts.
-_checkpointer = InMemorySaver()
-
 
 def route_entry(state: InterviewState) -> str:
     """
@@ -44,10 +38,11 @@ def route_after_stage_router(state: InterviewState) -> str:
     return "question_generator" if needs_problem else "knowledge_retriever"
 
 
-def build_graph(llm, db_session_factory):
+def build_graph(llm, db_session_factory, checkpointer):
     """
     Builds and compiles the interview state machine.
-    Call once at app startup; the returned graph is a singleton.
+    Call once at app startup; the returned graph is a singleton. The checkpointer
+    (agent/checkpoint.py) stores each interview's state under thread_id = interview id.
 
     Graph topology:
         START ─(submission?)─► code_evaluator → END
@@ -84,4 +79,4 @@ def build_graph(llm, db_session_factory):
     builder.add_edge("interviewer", END)
     builder.add_edge("code_evaluator", END)
 
-    return builder.compile(checkpointer=_checkpointer)
+    return builder.compile(checkpointer=checkpointer)

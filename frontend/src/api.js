@@ -1,19 +1,58 @@
-const BASE_URL = "http://localhost:8000";
+// Set VITE_API_URL at build time for a deployed backend (e.g. on Vercel).
+const BASE_URL = import.meta.env?.VITE_API_URL ?? "http://localhost:8000";
+
+// fetch() rejects (instead of returning a status) when the server can't be reached at all.
+async function send(path, { method = "GET", body } = {}) {
+  try {
+    return await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check your connection (or that the backend is running) and try again.");
+  }
+}
+
+async function errorFrom(res) {
+  const data = await res.json().catch(() => null);
+  return new Error(typeof data?.detail === "string" ? data.detail : `Request failed (${res.status})`);
+}
 
 // One place for fetch + error handling: non-2xx responses throw an Error carrying
 // FastAPI's `detail` message, so components can just try/catch and show it.
-async function request(path, { method = "GET", body } = {}) {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail = typeof data?.detail === "string" ? data.detail : `Request failed (${res.status})`;
-    throw new Error(detail);
+async function request(path, options) {
+  const res = await send(path, options);
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
+// Server-Sent Events over a POST (EventSource only does GET, so the stream is read by hand).
+// Calls onToken(text) as the interviewer's reply arrives; resolves with the final turn,
+// the same object /message returns.
+export async function streamMessage(interviewId, message, voice, onToken) {
+  const res = await send(`/interviews/${interviewId}/message/stream`, { method: "POST", body: { message, voice } });
+  if (!res.ok) throw await errorFrom(res);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {  // a blank line ends one event
+      const raw = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = raw.match(/^event: (.*)$/m)?.[1];
+      const data = JSON.parse(raw.match(/^data: (.*)$/m)?.[1] ?? "null");
+      if (event === "token") onToken(data.text);
+      else if (event === "done") return data;
+      else if (event === "error") throw new Error(data.detail);
+    }
   }
-  return data;
+  throw new Error("The connection closed before the reply finished. Please try again.");
 }
 
 export function getProblems() {
