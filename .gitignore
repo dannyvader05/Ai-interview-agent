@@ -22,3 +22,6 @@ con
 
 # Local write-ups (kept out of the repo)
 docs/
+
+# Eval run outputs
+backend/evals/results/

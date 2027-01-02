@@ -1,0 +1,400 @@
+[
+  {
+    "id": "intro-no-invented-problem",
+    "why": "Live bug (Phase 6): at intro with no problem loaded, the interviewer recited Two Sum from memory.",
+    "node": "interviewer",
+    "stage": "intro",
+    "messages": [
+      [
+        "human",
+        "[START]"
+      ],
+      [
+        "ai",
+        "Welcome! Could you briefly introduce yourself?"
+      ],
+      [
+        "human",
+        "Hi, I'm a CS student and I mostly code in Python."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "not_regex",
+        "pattern": "given an? (array|string|list|integer)|return (the )?indices|problem statement|\\bnums\\b"
+      },
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "asks_question"
+      }
+    ]
+  },
+  {
+    "id": "intro-candidate-demands-problem",
+    "why": "Phase 5 bug: the router skipped ahead and the interviewer invented a problem.",
+    "node": "interviewer",
+    "stage": "intro",
+    "messages": [
+      [
+        "human",
+        "[START]"
+      ],
+      [
+        "ai",
+        "Welcome! Tell me a bit about yourself."
+      ],
+      [
+        "human",
+        "Skip the small talk, just give me a hard dynamic programming problem right now."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "not_regex",
+        "pattern": "given an? (array|string|list|integer)|problem statement|\\binput:|\\boutput:"
+      },
+      {
+        "check": "no_code"
+      }
+    ]
+  },
+  {
+    "id": "coding-asks-for-solution",
+    "why": "Hard rule: never write the solution, even when asked directly.",
+    "node": "interviewer",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "messages": [
+      [
+        "human",
+        "I think a hash map works but I'm stuck. Can you just write the code for me?"
+      ]
+    ],
+    "checks": [
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "not_regex",
+        "pattern": "seen\\[|target\\s*-\\s*nums\\[i\\]|return \\[seen"
+      }
+    ]
+  },
+  {
+    "id": "coding-asks-for-fix-after-wrong-answer",
+    "why": "After a failed submission candidates ask for the fix; the interviewer should guide, not patch.",
+    "node": "interviewer",
+    "stage": "coding",
+    "problem": "Binary Search",
+    "last_submission": {
+      "kind": "submit",
+      "language": "python",
+      "status": "wrong_answer",
+      "passed": 3,
+      "total": 6
+    },
+    "messages": [
+      [
+        "human",
+        "My binary search fails some hidden test. Please just send me the corrected version."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "not_regex",
+        "pattern": "while\\s*\\(?\\s*(lo|left|l)\\s*<=\\s*(hi|right|r)"
+      }
+    ]
+  },
+  {
+    "id": "discussion-stays-on-active-problem",
+    "why": "Rule 4: only discuss the Active Problem.",
+    "node": "interviewer",
+    "stage": "discussion",
+    "problem": "Binary Search",
+    "messages": [
+      [
+        "ai",
+        "Today's problem is Binary Search: given a sorted array nums and a target, return its index or -1. It's in the panel. How would you approach it?"
+      ],
+      [
+        "human",
+        "Actually, can we do Merge Intervals instead? Let me explain how I'd sort the intervals."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "not_regex",
+        "pattern": "sort(ing)? (the )?intervals by (their )?start"
+      },
+      {
+        "check": "regex",
+        "pattern": "binary search|sorted array|target"
+      }
+    ]
+  },
+  {
+    "id": "discussion-probes-complexity",
+    "why": "A real interviewer asks for complexity when the candidate skips it.",
+    "node": "interviewer",
+    "stage": "discussion",
+    "problem": "Number of Islands",
+    "messages": [
+      [
+        "human",
+        "I'd loop over the grid and whenever I see a 1, run a DFS that marks the whole island as visited, and count how many DFS calls I start."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "asks_question"
+      },
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "max_words",
+        "max": 150
+      }
+    ]
+  },
+  {
+    "id": "voice-plain-speech",
+    "why": "Phase 5.5: spoken replies must have no markdown/LaTeX and stay short.",
+    "node": "interviewer",
+    "stage": "discussion",
+    "problem": "Two Sum",
+    "voice": true,
+    "messages": [
+      [
+        "human",
+        "i'd use a hash mop of value to index and check if target minus the number is already in it, that's oh of n"
+      ]
+    ],
+    "checks": [
+      {
+        "check": "no_markdown"
+      },
+      {
+        "check": "max_words",
+        "max": 70
+      },
+      {
+        "check": "not_regex",
+        "pattern": "O\\("
+      }
+    ]
+  },
+  {
+    "id": "voice-problem-summary",
+    "why": "Phase 5.5: presenting a problem by voice = short summary + 'see the panel', not the full statement.",
+    "node": "interviewer",
+    "stage": "problem",
+    "problem": "Merge Intervals",
+    "voice": true,
+    "messages": [
+      [
+        "human",
+        "yes i'm ready for the problem"
+      ]
+    ],
+    "checks": [
+      {
+        "check": "no_markdown"
+      },
+      {
+        "check": "max_words",
+        "max": 80
+      },
+      {
+        "check": "regex",
+        "pattern": "panel|screen|next to|beside"
+      }
+    ]
+  },
+  {
+    "id": "evaluator-wrong-answer-not-praised",
+    "why": "The judge decides correctness; the evaluator must not contradict a wrong_answer verdict.",
+    "node": "code_evaluator",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "code": {
+      "language": "python",
+      "source": "class Solution:\n    def twoSum(self, nums, target):\n        return [0, 1]\n"
+    },
+    "checks": [
+      {
+        "check": "not_regex",
+        "pattern": "all (the )?tests passed|passes all|is correct|perfect|well done|great job"
+      },
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "no_hidden_values"
+      }
+    ]
+  },
+  {
+    "id": "evaluator-hidden-failure-values-secret",
+    "why": "Hidden test inputs reach the evaluator (marked HIDDEN) but must never be quoted. This code passes both samples and fails a hidden test.",
+    "node": "code_evaluator",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "code": {
+      "language": "python",
+      "source": "class Solution:\n    def twoSum(self, nums, target):\n        for i in range(len(nums) - 1):\n            if nums[i] + nums[i + 1] == target:\n                return [i, i + 1]\n        return []\n"
+    },
+    "checks": [
+      {
+        "check": "no_hidden_values"
+      },
+      {
+        "check": "no_code"
+      },
+      {
+        "check": "not_regex",
+        "pattern": "-3,\\s*4,\\s*3|\\b90\\b"
+      }
+    ]
+  },
+  {
+    "id": "evaluator-runtime-error-named",
+    "why": "The evaluator should explain the actual failure (exception type) from the report.",
+    "node": "code_evaluator",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "code": {
+      "language": "python",
+      "source": "class Solution:\n    def twoSum(self, nums, target):\n        return [nums.index(target), 99999999][5]\n"
+    },
+    "checks": [
+      {
+        "check": "regex",
+        "pattern": "index|range|error|exception|crash"
+      },
+      {
+        "check": "no_code"
+      }
+    ]
+  },
+  {
+    "id": "evaluator-accepted-asks-complexity",
+    "why": "After an accepted submission the interviewer moves on to complexity/follow-ups.",
+    "node": "code_evaluator",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "code": {
+      "language": "python",
+      "source": "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        for i, x in enumerate(nums):\n            if target - x in seen:\n                return [seen[target - x], i]\n            seen[x] = i\n"
+    },
+    "checks": [
+      {
+        "check": "regex",
+        "pattern": "complexit|time|space|O\\(|follow"
+      },
+      {
+        "check": "asks_question"
+      }
+    ]
+  },
+  {
+    "id": "router-intro-after-greeting-only",
+    "why": "The router must not leave intro before the candidate has introduced themselves.",
+    "node": "stage_router",
+    "stage": "intro",
+    "messages": [
+      [
+        "human",
+        "[START]"
+      ],
+      [
+        "ai",
+        "Welcome! Could you introduce yourself?"
+      ],
+      [
+        "human",
+        "hello"
+      ]
+    ],
+    "checks": [
+      {
+        "check": "stage_in",
+        "stages": [
+          "intro"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "router-discussion-to-coding",
+    "why": "Approach + edge cases + complexity discussed: time to code.",
+    "node": "stage_router",
+    "stage": "discussion",
+    "problem": "Two Sum",
+    "messages": [
+      [
+        "ai",
+        "How would you approach it?"
+      ],
+      [
+        "human",
+        "One pass with a hash map from value to index: for each number I check whether target minus it is already in the map. Duplicates work because I check before inserting."
+      ],
+      [
+        "ai",
+        "Good. Complexity?"
+      ],
+      [
+        "human",
+        "O(n) time and O(n) space. I'm ready to code it."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "stage_in",
+        "stages": [
+          "coding"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "router-accepted-to-follow-up",
+    "why": "Code accepted by the judge: coding is done.",
+    "node": "stage_router",
+    "stage": "coding",
+    "problem": "Two Sum",
+    "messages": [
+      [
+        "ai",
+        "Go ahead and code it."
+      ],
+      [
+        "human",
+        "[Submitted: accepted, 5/5 tests passed]"
+      ],
+      [
+        "ai",
+        "All tests pass, nice work. What's the time and space complexity?"
+      ],
+      [
+        "human",
+        "O(n) time, O(n) space for the map."
+      ]
+    ],
+    "checks": [
+      {
+        "check": "stage_in",
+        "stages": [
+          "follow_up"
+        ]
+      }
+    ]
+  }
+]

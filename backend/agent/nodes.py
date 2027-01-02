@@ -177,7 +177,13 @@ def interviewer_prompt(state: InterviewState) -> str:
     stage = state["stage"]
     problem = state.get("current_problem")
 
-    problem_section = ""
+    # Explicit "none" rather than silence: with no problem in the prompt, the model
+    # used to fill the gap by reciting a well-known one from memory (found by the evals).
+    problem_section = """
+---
+Active Problem: NONE assigned yet. You have no problem to give. Never state, describe,
+paraphrase or invent a coding problem or an example problem.
+---"""
     if problem:
         problem_section = f"""
 ---
@@ -216,7 +222,7 @@ There is also a "Hint" button: it gives pre-written hints (they appear in this c
 it, but never give away more than the hints already shown.
 
 How to behave at each stage:
-- intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational. Do NOT present a problem yet, even if they ask: the system hands you one in the next stage.
+- intro: Welcome the candidate warmly. Ask them to briefly introduce themselves and their coding background. Keep it conversational. Do NOT present a problem yet, even if they ask: the system hands you one in the next stage. Once they've introduced themselves, respond briefly and ask if they're ready for the first problem.
 - problem: Present the active problem clearly (the full statement and examples are also shown in a panel beside the chat). Ask what their initial approach would be. Do NOT show any solution or pseudocode.
 - discussion: Probe deeper — ask about edge cases, time/space complexity, and alternative approaches. Push them to think harder.
 - coding: Ask them to write the code in the editor and Run / Submit it. Ask clarifying questions. If they're stuck ask a guiding question — do NOT write the code for them.
