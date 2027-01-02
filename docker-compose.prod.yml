@@ -1,0 +1,50 @@
+# Production on one Linux VM with Docker (e.g. an AWS/GCP/Hetzner instance):
+#   cp backend/.env.example backend/.env   # fill in; DATABASE_URL must point at host "db"
+#   API_DOMAIN=api.example.com POSTGRES_PASSWORD=... docker compose -f docker-compose.prod.yml up -d --build
+# The frontend goes on Vercel with VITE_API_URL=https://api.example.com.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: interview_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: interview_agent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interview_admin -d interview_agent"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: backend/.env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # The judge starts one locked-down container per run on the host's Docker.
+      # Access to this socket is root-equivalent on the host: use a dedicated VM.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  caddy:
+    # HTTPS (automatic Let's Encrypt certificate) in front of the API. Needed because a
+    # Vercel (https) page may not call an http API.
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  caddy_data:
