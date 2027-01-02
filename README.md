@@ -1,6 +1,6 @@
-# AI Coding Interview Agent
+# CodeSage
 
-An AI interviewer for practicing coding interviews. You pick a topic, difficulty and language, and it runs the interview: gives you a problem, talks through your approach, runs your code against test cases, gives hints if you're stuck, asks follow-up questions and gives you a report at the end.
+**CodeSage** is an AI interviewer for practicing coding interviews. You pick a topic, difficulty and language, and it runs the interview: gives you a problem, talks through your approach, runs your code against test cases, gives hints if you're stuck, asks follow-up questions and gives you a report at the end.
 
 **Status:** All phases (0 to 7) are done.
 

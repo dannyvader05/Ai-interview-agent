@@ -36,7 +36,7 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("api")
 
-app = FastAPI()
+app = FastAPI(title="CodeSage API", description="AI coding interview platform")
 
 
 @app.middleware("http")
