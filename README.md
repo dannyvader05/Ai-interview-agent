@@ -2,7 +2,7 @@
 
 An AI interviewer for practicing coding interviews. You pick a topic, difficulty and language, and it runs the interview: gives you a problem, talks through your approach, runs your code against test cases, gives hints if you're stuck, asks follow-up questions and gives you a report at the end.
 
-**Status:** Phases 0 to 6 are done. Next up is Phase 7 (streaming, tracing, deployment).
+**Status:** All phases (0 to 7) are done.
 
 ## Features
 
@@ -15,6 +15,10 @@ An AI interviewer for practicing coding interviews. You pick a topic, difficulty
 - Remembers your weak and strong topics across interviews
 - Voice mode: talk to the interviewer and hear its replies
 - MCP server so Claude Code / Claude Desktop can use the problem bank and judge
+- Interviewer replies stream token by token (SSE)
+- Interview state is saved in Postgres, so it survives server restarts
+- Eval set that checks the AI's behavior on cases taken from real failures
+- Optional LangSmith tracing of every agent run
 
 ## Tech Stack
 
@@ -42,7 +46,11 @@ backend/
   models.py        database tables
   seed_data.json   15 problems
 frontend/src/      React components, api.js, speech.js
+  evals/           eval cases and checks for the AI (python -m evals.run)
+  Dockerfile       backend image for deployment
+deploy/Caddyfile   HTTPS reverse proxy
 docker-compose.yml Postgres container
+docker-compose.prod.yml  production: db + api + Caddy
 ```
 
 ## Running Locally
@@ -62,11 +70,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create `backend/.env`:
-```
-DATABASE_URL=postgresql://interview_admin:devpassword@localhost:5432/interview_agent
-GOOGLE_API_KEY=your_gemini_api_key
-```
+Copy `backend/.env.example` to `backend/.env` and add your `GOOGLE_API_KEY`.
 
 First time only:
 ```bash
@@ -92,6 +96,10 @@ Open http://localhost:5173
 
 **Tests:** `pip install -r requirements-dev.txt && pytest -q` (Docker and Postgres need to be running)
 
+**Evals (optional):** `python -m evals.run --repeat 3` runs the eval cases against the real LLM.
+
+**Deploy:** backend with `docker compose -f docker-compose.prod.yml up -d` on a VM (the judge needs Docker, so hosts like Render won't work), frontend on Vercel with `VITE_API_URL` set.
+
 **MCP (optional):** Claude Code picks up the server from `.mcp.json`. For Claude Desktop, add `backend/mcp_server.py` to `claude_desktop_config.json` using the venv's Python.
 
 ## Roadmap
@@ -106,7 +114,7 @@ Open http://localhost:5173
 | 5 | RAG follow-ups and long-term memory | Done |
 | 5.5 | Voice mode | Done |
 | 6 | MCP server | Done |
-| 7 | Streaming, tracing, evals, deployment | Next |
+| 7 | Streaming, tracing, evals, deployment | Done |
 
 Later ideas: login, more problems, measuring code quality and communication, timed mode, progress charts.
 
