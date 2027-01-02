@@ -1,5 +1,5 @@
 """
-Phase 7: the MCP server, tested through a real MCP client.
+Phase 6: the MCP server, tested through a real MCP client.
 
 Client(mcp) connects in-process, so each call goes through the protocol (tool
 listing, JSON-schema argument validation, result encoding) exactly as Claude

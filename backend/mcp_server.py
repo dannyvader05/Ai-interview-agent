@@ -1,5 +1,5 @@
 """
-Phase 7: MCP server for the interview tools.
+Phase 6: MCP server for the interview tools.
 
 Exposes the same plain functions the FastAPI app and the LangGraph agent use
 (problem bank, sandboxed code judge, knowledge retriever, candidate memory) over
